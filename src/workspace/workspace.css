@@ -487,3 +487,35 @@
 @media (prefers-reduced-motion:reduce),print {
   .bi *,.bi *::before,.bi *::after { animation:none!important; transition:none!important }
 }
+
+/* Import checks and filtered secondary KPIs */
+.bi .review-box { border:1px solid #f0d8ae; border-radius:12px; padding:14px 16px; background:#fffbf3; font-size:13px; color:#59411b; min-width:0 }
+.bi .review-heading,.bi .review-pages,.bi .review-actions,.bi .review-status { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.bi .review-heading { justify-content:space-between }
+.bi .review-heading strong { font-size:15px }
+.bi .review-box p { font-size:12px; margin:6px 0 10px }
+.bi .review-box label { display:flex; align-items:baseline; gap:8px; margin-block:7px }
+.bi .review-box input { accent-color:var(--green) }
+.bi .review-rows { padding-top:6px }
+.bi .review-rows .review-actions { margin-bottom:10px }
+.bi .review-actions :is(input,select) { border-radius:7px; border:1px solid #d9e0e3; background:white; color:var(--ink); min-width:0; max-width:100%; flex:1 1 135px; height:36px; padding:0 9px }
+.bi .review-actions select { flex-basis:205px }
+.bi .review-rows .table-wrap { background:white }
+.bi td.review-reasons { white-space:normal; min-width:175px }
+.bi td.review-reasons small { display:block; color:var(--green) }
+.bi .review-pages { justify-content:flex-end; margin-top:6px }
+.bi .review-pages small { margin-right:auto }
+.bi .reset-cleaning { color:var(--green); align-self:flex-start; font-weight:600; font-size:13px }
+.bi .review-status { background:#fff6e7; color:#85551d; padding:7px 11px; border:1px solid #edd8b5; border-radius:9px; font-size:12px; margin:-9px 0 16px; text-align:left; flex-wrap:nowrap }
+.bi .extra-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(192px,1fr)); margin-bottom:var(--gap); padding:10px 0 }
+.bi .extra-metrics button { padding:4px 14px; font-size:13px; gap:10px; flex-wrap:wrap; color:var(--sub) }
+.bi .extra-metrics button+button { border-left:1px solid var(--edge) }
+.bi .extra-metrics b { font-size:17px; color:var(--ink); letter-spacing:-.025em }
+.bi .extra-metrics button:hover b { color:var(--green) }
+@media (max-width:800px) {
+  .bi .extra-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:9px }
+  .bi .extra-metrics button { padding:0 8px; font-size:12px; gap:2px; flex-direction:column }
+  .bi .extra-metrics button:nth-child(odd) { border-left:0 }
+  .bi .clean-options label { flex-wrap:wrap }
+  .bi .review-box { padding:11px }
+}

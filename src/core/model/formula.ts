@@ -1,3 +1,4 @@
+import { calendarDay } from './normalize';
 import { numericValue } from '../metrics/metricEngine';
 
 type Row = Record<string, unknown>;
@@ -76,7 +77,7 @@ function call(name: string, args: Expression[]): Expression {
       case 'LOWER': return String(a ?? '').toLowerCase();
       case 'TRIM': return String(a ?? '').trim().replace(/\s+/g, ' ');
       default: {
-        const date = new Date(String(a).slice(0, 10));
+        const date = new Date(calendarDay(a));
         return finite(name === 'YEAR' ? date.getUTCFullYear() : name === 'MONTH' ? date.getUTCMonth() + 1 : date.getUTCDate());
       }
     }
@@ -145,10 +146,11 @@ export function fromPrompt(prompt: string, columns: string[]): FormulaColumn {
   const text = prompt.trim().replace(/[.?!]$/, '').replace(/^(?:create|make|add)\s+(?:a\s+)?(?:new\s+)?column\s+(?:called\s+|named\s+)?/i, '');
   const lower = text.toLowerCase();
   const field = (...aliases: string[]) => aliases.map(a => columns.find(c => normal(c) === normal(a))).find(Boolean);
-  const revenue = field('revenue','sales','total sales','net sales','amount','total revenue');
+  const amountField=(...aliases:string[])=>field(...aliases) ?? columns.find(c=>aliases.some(a=>normal(c).replace(/(inr|usd|eur|gbp)$/,'')===normal(a)));
+  const revenue = amountField('revenue','sales','total sales','net sales','amount','total revenue');
   const cost = field('cost','costs','expenses','total cost','cogs');
-  const profit = field('profit','net profit','gross profit');
-  const price = field('unit price','price','rate');
+  const profit = amountField('profit','net profit','gross profit');
+  const price = amountField('unit price','price','rate');
   const qty = field('quantity','qty','units','units sold');
   const ref = (c: string) => `[${c}]`;
   const result = (name: string, expression: string) => ({name, expression});

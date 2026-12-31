@@ -1,0 +1,123 @@
+/* Keep the import dialog, data grid and preparation tools on neutral paper. */
+.bi .theme-trigger {
+  display:flex; gap:6px; margin-bottom:7px; color:var(--green);
+  font-size:11px; font-weight:650; letter-spacing:.11em; text-transform:uppercase;
+}
+.bi .theme-trigger .lucide { width:15px; height:15px }
+.bi .theme-trigger:hover { text-decoration:underline; text-underline-offset:3px }
+.bi .theme-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:16px }
+.bi .theme-list button {
+  min-height:48px; gap:9px; padding:8px 10px; justify-content:start; border-radius:11px;
+  border:1px solid var(--edge); font-size:13px; font-weight:550; text-align:left;
+}
+.bi .theme-list button:first-child { grid-column:1/-1; padding-inline:14px }
+.bi .theme-list button:is(:hover,[aria-pressed=true]) { background:var(--wash); border-color:var(--green); color:var(--green) }
+.bi .theme-list span { display:grid; place-items:center; width:31px; height:31px; border-radius:8px; flex:none; border:1px solid #17263811 }
+.bi .theme-list .lucide-check { margin-left:auto }
+@media (max-width:460px) {
+  .bi .theme-list button { font-size:12px; gap:5px; padding:6px }
+  .bi .theme-list span { width:23px; height:26px }
+  .bi .theme-list .lucide { width:14px }
+}
+@media print {
+  .bi .scene,.bi .theme-trigger { display:none }
+  .bi[data-theme] { --series1:#037961!important; --series2:#634ab7!important; --series3:#c8720f!important; --series4:#2563b7!important; --series5:#ac446d!important; --series6:#627483!important }
+}
+
+@media screen {
+  .bi:not([data-theme=classic]) {
+    isolation:isolate; position:relative;
+    background:
+      radial-gradient(ellipse 50% 400px at 54% 180px,color-mix(in srgb,var(--series1) 27%,transparent),transparent),
+      radial-gradient(ellipse 50% 650px at 104% 35%,color-mix(in srgb,var(--series2) 10%,transparent),transparent),
+      linear-gradient(165deg,var(--base) 30%,color-mix(in srgb,var(--base) 77%,black));
+  }
+  .bi .scene {
+    color:var(--series1); position:absolute; inset:70px 0 auto; height:235px;
+    pointer-events:none; z-index:-1; overflow:hidden; opacity:.85;
+    mask-image:linear-gradient(transparent,black 16%,black 49%,transparent 95%);
+  }
+  .bi.presenting .scene { top:0 }
+  .bi .scene svg {
+    height:100%; position:absolute; left:49%; transform:translateX(-50%);
+    mask-image:linear-gradient(90deg,transparent 5%,black 43%,black 61%,transparent 96%);
+  }
+  .bi:not([data-theme=classic]) > :is(.topbar,.canvas) {
+    color-scheme:dark;
+    --ink:#f6f9fe; --sub:#b6c7d6; --edge:#e0f1ff23; --grid:#d6e8fa24;
+    --green:var(--series1); --highlight:color-mix(in srgb,var(--green) 62%,white);
+    --wash:color-mix(in srgb,var(--green) 12%,transparent);
+    --paper:color-mix(in srgb,var(--base) 89%,white 6%);
+    color:var(--ink);
+  }
+  .bi:not([data-theme=classic]) .topbar {
+    background:color-mix(in srgb,var(--base) 90%,black); border-color:var(--edge);
+  }
+  .bi:not([data-theme=classic]) .wordmark rect { fill:var(--green) }
+  .bi:not([data-theme=classic]) .wordmark path { fill:var(--base) }
+  .bi:not([data-theme=classic]) nav button:not([aria-current]):not(:hover) { color:var(--sub) }
+  .bi:not([data-theme=classic]) :is(.topbar,.canvas) :is(.btn,.choice) {
+    background:var(--paper); color:var(--ink); border-color:var(--edge);
+  }
+  .bi:not([data-theme=classic]) :is(.topbar,.canvas) :is(.btn,.choice):hover {
+    background:color-mix(in srgb,var(--base) 85%,white); border-color:var(--green);
+  }
+  .bi:not([data-theme=classic]) .topbar .btn.primary {
+    color:var(--base); font-weight:650; background:var(--green); border-color:transparent;
+  }
+  .bi:not([data-theme=classic]) .topbar .btn.primary:hover { background:var(--highlight) }
+  .bi:not([data-theme=classic]) .canvas :is(.sample,.active-filters button,.btn.chosen) {
+    color:var(--green); background:var(--wash); border-color:var(--edge);
+  }
+  .bi:not([data-theme=classic]) .byline :is(button,.lucide) { color:var(--ink) }
+  .bi:not([data-theme=classic]) .review-status { color:#ffda9a; background:#ffbd6212; border-color:#ffc36840 }
+  .bi:not([data-theme=classic]) .surface {
+    background:linear-gradient(148deg,#ffffff06,transparent),var(--paper);
+    box-shadow:0 8px 24px #0002,inset 0 1px #ffffff08;
+  }
+  .bi:not([data-theme=classic]) .metric {
+    background:radial-gradient(ellipse at 90% 0,color-mix(in srgb,var(--accent) 10%,transparent),transparent 72%),var(--paper);
+  }
+  .bi:not([data-theme=classic]) .metric:first-child {
+    background:linear-gradient(120deg,var(--paper),color-mix(in srgb,var(--base) 67%,var(--green)));
+    border-color:color-mix(in srgb,var(--green) 40%,transparent);
+  }
+  .bi:not([data-theme=classic]) .metric:hover { border-color:var(--accent) }
+  .bi:not([data-theme=classic]) .contours { stroke:var(--highlight) }
+  .bi:not([data-theme=classic]) .metric .tile { color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent) }
+  .bi:not([data-theme=classic]) .metric .metric-top { color:var(--ink) }
+  .bi:not([data-theme=classic]) .metric .flat { color:var(--sub); background:#ffffff13 }
+  .bi:not([data-theme=classic]) .metric .gain { color:#8cf4c8; background:#8bfccc16 }
+  .bi:not([data-theme=classic]) .metric .loss { color:#ffb4ac; background:#ff8a791c }
+  .bi:not([data-theme=classic]) :is(.metric .caption,.legend-line,.legend-line .choice,.legend-line .choice svg,.report-bottom,.report-bottom>span,.chart-picker button) { color:var(--sub) }
+  .bi:not([data-theme=classic]) .canvas .legend-line .choice { background:transparent; color:inherit }
+  .bi:not([data-theme=classic]) .viz .recharts-cartesian-axis-tick-value { fill:var(--sub) }
+  .bi:not([data-theme=classic]) .viz .recharts-default-tooltip { background:var(--base)!important }
+  .bi:not([data-theme=classic]) :is(.chart-picker,.track) { background:#dcf1ff0e }
+  .bi:not([data-theme=classic]) .chart-picker button:is(:hover,[aria-pressed=true]),
+  .bi:not([data-theme=classic]) .canvas .panel-heading .choice:has([aria-label="Distribution field"],[aria-label="Ranking field"]) {
+    background:var(--wash); color:var(--green);
+  }
+  .bi:not([data-theme=classic]) :is(.segment-list button,.bars button,.leaders table) { color:#d5e0eb }
+  .bi:not([data-theme=classic]) :is(.segment-list button:enabled:hover,.leaders tbody tr:hover) { background:var(--wash) }
+  .bi:not([data-theme=classic]) :is(.leaders button,.bars button,.report-bottom button,.byline button):hover { color:var(--green) }
+  .bi:not([data-theme=classic]) .leaders :is(th,td) { border-color:var(--edge) }
+  .bi:not([data-theme=classic]) .leaders th { background:var(--base); color:var(--sub) }
+  .bi:not([data-theme=classic]) .treemap button { background:color-mix(in srgb,var(--accent) 80%,var(--base)); color:var(--base) }
+  .bi:not([data-theme=classic]) .treemap button small { color:inherit }
+}
+@media screen and (max-width:990px) {
+  .bi .scene { height:195px; opacity:.52 }
+  .bi .scene svg { left:72% }
+}
+@media screen and (max-width:840px) {
+  .bi .scene { top:105px }
+}
+@media screen and (max-width:600px) {
+  .bi .scene { opacity:.34; height:160px }
+  .bi .scene svg { left:90% }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .bi .scene { animation:reveal-scene .55s ease-out }
+  @keyframes reveal-scene { from { opacity:0; transform:translateY(6px) } }
+}

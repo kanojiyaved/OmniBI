@@ -49,6 +49,12 @@ Open the address printed by Vite, usually [http://localhost:5173](http://localho
 | How categories compare | Use the chart icons to switch between a donut, treemap, bars, or dots when the data supports them. |
 | How individual values are distributed | Choose the histogram for a numeric field. Each column counts rows in a range. |
 
+## Dashboard themes
+
+OmniBI uses the original column names, dataset name, and detected business domain to choose a theme. Select the theme name above the dashboard title to pick a different look, return to **Automatic**, or use **Classic light**. The browser remembers the selection for that dataset.
+
+For example, account balances and debits suggest **Finance**. Bedrooms and square footage suggest **Housing**. Unrecognized tables fall back to **Universal**. Changing the theme preserves the active filters, chart choices, and KPI calculations.
+
 ## Import your data
 
 Select **Import data** and drop in an Excel (`.xlsx`, `.xls`), CSV, or TSV file up to **50 MB**. Use the first row for column names. For Excel, choose one worksheet per import.
@@ -57,7 +63,14 @@ Select **Import data** and drop in an Excel (`.xlsx`, `.xls`), CSV, or TSV file 
 2. **Choose how to handle gaps.** Keep missing values, remove incomplete rows, or fill gaps with the median for eligible numeric columns and `Unknown` for other fields.
 3. Select **Create dashboard**. Open **Data prep** to review column types, missing cells, and potential outliers. You can change the cleanup settings or select **Restore source rows**.
 
-> **Before sharing totals** — Two rows with the same ID but different amounts both survive duplicate removal. Check conflicting IDs, unusual values, and inconsistent labels in **Data explorer** before relying on the totals.
+### Check the numbers before sharing
+
+- Turn off the extra missing-value markers if `NA`, `None`, `Unknown` or `-` are meaningful labels. For ambiguous dates, **Auto** reads `03/04/2024` as 3 April and `03-04-2024` as March 4. Choose **Day first** or **Month first** to override it.
+- Different records sharing a `transaction_id` or `txn_id` are held for review by default. Repeated order IDs can represent separate line items. Open **Data prep** to inspect the source values and export flagged rows with their reasons.
+- Tables with a transaction ID, quantity, unit price, and net sales get extra checks for extreme values and inconsistent amounts. With enough cost and discount fields, you can opt in to accepting the only complete version of a transaction that passes the other checks. Unresolved conflicts stay on hold.
+- Review business assumptions such as discounts in percentage points and ratings on a 1–5 scale. A flag is a prompt to check the source. You can change the rules or restore the source rows at any time.
+
+For a previously saved dataset, select **Data prep → Use recommended settings → Apply changes** to run the current checks.
 
 ### Save and share
 

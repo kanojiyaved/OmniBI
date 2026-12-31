@@ -119,7 +119,7 @@ export function ExportPanel({ds,rows,model,close}:{ds:Dataset;rows:Row[];model:M
 
 export function Details({model,rows,choose}:{model:Model;rows:Row[];choose:(i:number)=>void}) {
   return <div className="flow"><p className="muted">KPIs use all {count(rows.length)} visible records. Arrows compare the latest month in view with its previous calendar month.</p>
-    <div className="list">{model.cards.map((m,i)=><div key={i} className="audit"><span><strong>{m.name}</strong><small>{m.detail}</small></span><b>{display(m,m.calc(rows))}</b></div>)}</div>
+    <div className="list">{model.indicators.map((m,i)=><div key={i} className="audit"><span><strong>{m.name}</strong><small>{m.detail}</small></span><b>{display(m,m.calc(rows))}</b></div>)}</div>
     <div className="section-label">Change the chart metric</div><div className="pills">{model.measures.map((m,i)=><button key={i} onClick={()=>choose(i)}>{m.name}</button>)}</div>
   </div>;
 }

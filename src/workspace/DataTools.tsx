@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowRight, Calendar, Check, ChevronLeft, ChevronRight, Columns3, FileSpreadsheet, FileUp, Hash, Plus, RotateCcw, Search, Sparkles, Type, Undo2, WandSparkles } from 'lucide-react';
 import type { Dataset } from '../types';
-import { clean, CleaningPlan, defaults, original, prepare, Row } from '../core/model/prepare';
+import { ReviewRows } from './ReviewRows';
+import { applyPrepared, clean, CleaningPlan, defaults, original, prepare, Row } from '../core/model/prepare';
 import { compileFormula, fromPrompt, functions } from '../core/model/formula';
 import { parseUploadedFile } from '../core/parser/universalParser';
 import { createDataset, createSampleDataset } from '../core/parser/createDataset';
@@ -19,9 +20,11 @@ function Preview({columns,rows}: {columns:string[];rows:Row[]}) {
 }
 
 export function Preparation({ds,save,importing=false,back}:{ds:Dataset;save:Save;importing?:boolean;back?:()=>void}) {
-  const [plan,setPlan] = useState<CleaningPlan>(ds.cleaningPlan ?? defaults);
+  const [plan,setPlan] = useState<CleaningPlan>({...defaults,...ds.cleaningPlan});
   const [error,setError] = useState('');
-  const {data,fields,counts} = useMemo(()=>clean(ds,plan),[ds,plan]);
+  const preview=useMemo(()=>clean(ds,plan),[ds,plan]);
+  const {data,fields,counts,review}=preview;
+  const eligible=review.findings.filter(f=>f.eligible).length;
   const total = ds.rawRows?.length ?? ds.rowCount;
   const options = [
     ['trim','Trim extra spaces',counts.trimmed,'cells'],
@@ -29,29 +32,50 @@ export function Preparation({ds,save,importing=false,back}:{ds:Dataset;save:Save
     ['duplicates','Remove duplicate rows',counts.duplicates,'repeats'],
   ] as const;
   function apply(next:CleaningPlan) {
-    try { save(prepare(ds,next)); } catch(err){ setError(errorText(err)); }
+    try { save(next===plan ? applyPrepared(ds,plan,preview) : prepare(ds,next)); } catch(err){ setError(errorText(err)); }
   }
   return <div className="flow">
     <div className="summary-band">
       <span><b>{count(total)}</b>Source rows</span><ArrowRight/>
       <span><b>{count(data.length)}</b>Prepared rows</span>
-      <span><b>{count(total-data.length)}</b>Removed</span>
+      <span><b>{count(total-data.length)}</b>Excluded</span>
       <span><b>{fields.length}</b>Source columns</span>
     </div>
     <div className="clean-options">
       {options.map(([key,title,num,unit])=><label key={key}><input type="checkbox" checked={plan[key]} onChange={()=>setPlan({...plan,[key]:!plan[key]})}/>
         {title}<small>{count(num)} {num===1?unit.slice(0,-1):unit}</small></label>)}
+      <label><input type="checkbox" checked={plan.markers??true} onChange={()=>setPlan({...plan,markers:!(plan.markers??true)})}/>
+        Treat NA, None, Unknown and "-" as missing<small>{count(counts.placeholders)} text markers total</small></label>
       <label className="missing"><span>Missing values <small>{count(counts.missing)} in {count(counts.incomplete)} {counts.incomplete===1?"row":"rows"}</small></span>
         <select aria-label="Missing values" value={plan.missing} onChange={e=>setPlan({...plan,missing:e.target.value as CleaningPlan['missing']})}>
           <option value="remove">Remove incomplete rows</option>
           <option value="fill">Fill with median or “Unknown”</option>
           <option value="keep">Keep missing values</option>
         </select></label>
+      <label><input type="checkbox" checked={plan.normalize??true} onChange={()=>setPlan({...plan,normalize:!(plan.normalize??true)})}/>
+        Standardize dates, flags, labels and units<small>{count(review.normalized)} cells</small></label>
+      {(plan.normalize || plan.hold) && fields.some(c=>/date/i.test(c)) && <label className="missing">Date order
+        <select aria-label="Date order" value={plan.dateOrder??'auto'} onChange={e=>setPlan({...plan,dateOrder:e.target.value as CleaningPlan['dateOrder']})}>
+          <option value="auto">Auto · DD/MM/YYYY and MM-DD-YYYY</option>
+          <option value="dmy">Day first</option><option value="mdy">Month first</option>
+        </select></label>}
     </div>
+    {review.findings.length>0 && <div className="review-box">
+      <div className="review-heading"><strong>{count(counts.held)} held for review</strong>
+        {!!review.conflicts && <span>{count(review.conflicts)} conflicting IDs</span>}</div>
+      <p>{review.retail?'Checks cover extreme values, dates, labels, geography, valid ranges and sales arithmetic. ':'Check flagged values before sharing totals. '}
+        {review.conflicts>0 && 'All versions of a conflict are held by default.'}</p>
+      <label><input type="checkbox" checked={!!plan.hold} onChange={()=>setPlan({...plan,hold:!plan.hold,reconcile:false})}/>Exclude flagged records from KPIs and exports</label>
+      {plan.hold && eligible>0 && <label><input type="checkbox" checked={!!plan.reconcile} onChange={()=>setPlan({...plan,reconcile:!plan.reconcile})}/>
+        Accept the only complete version that passes other checks for {count(eligible)} IDs</label>}
+      {!plan.hold && <strong>Including flagged records can distort totals.</strong>}
+      <ReviewRows key={JSON.stringify(plan)} ds={ds} review={review}/>
+    </div>}
+    {!importing && <button className="reset-cleaning" onClick={()=>setPlan(defaults)}>Use recommended settings</button>}
     <div><div className="section-label">Source preview after cleanup</div>
-      {data.length ? <Preview rows={data} columns={fields}/> : <p role="alert" className="warning">No rows would remain. Keep or fill missing values to continue.</p>}
+      {data.length ? <Preview rows={data} columns={fields}/> : <p role="alert" className="warning">No rows would remain. Review the cleanup settings above.</p>}
     </div>
-    <p className="muted">Blank cells, NULL, N/A and NaN count as missing. The original rows stay available in Data prep. Calculated columns run after cleanup.</p>
+    <p className="muted">Blank cells, NULL, N/A and NaN count as missing. Data prep keeps your original rows. Calculations run after cleanup.</p>
     {error && <p role="alert" className="warning">{error}</p>}
     <div className="actions">
       {back ? <button className="btn" onClick={back}><ChevronLeft/> Back</button> :
@@ -160,7 +184,7 @@ export function NewColumn({ds,model,save}:{ds:Dataset;model:Model;save:Save}) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const [a,b] = model.numbers;
   const ideas = [
-    ...(model.numbers.some(c=>/^((total|net)[ _]?)?(revenue|sales)$/i.test(c)) && model.numbers.some(c=>/^(cost|profit|cogs|expenses)$/i.test(c)) ? ['Calculate profit margin'] : []),
+    ...(model.numbers.some(c=>/^((total|net)[ _]?)?(revenue|sales)([ _]?(inr|usd|gbp|eur))?$/i.test(c)) && (model.gain || model.numbers.some(c=>/^(cost|profit|cogs|expenses)$/i.test(c))) ? ['Calculate profit margin'] : []),
     ...(a && b ? [`Subtract ${b} from ${a}`] : []),
     ...(model.date ? [`Year of ${model.date}`] : []),
     ...(a ? [`If ${a} is above 500, "High" else "Low"`] : []),

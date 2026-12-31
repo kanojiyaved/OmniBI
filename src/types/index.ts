@@ -131,6 +131,7 @@ export interface Dataset {
   data: Record<string, any>[];
   rawRows?: Record<string, any>[];
   sourceColumns?: string[];
+  reviewSummary?: { held:number; flagged:number; conflicts:number };
   cleaningPlan?: import('../core/model/prepare').CleaningPlan;
   formulas?: import('../core/model/formula').FormulaColumn[];
   sample?: boolean;
@@ -154,7 +155,7 @@ export interface Dataset {
 }
 
 // Metrics & KPIs
-export type AggregationType = 'sum' | 'avg' | 'count' | 'unique_count' | 'min' | 'max' | 'median' | 'growth_mom';
+export type AggregationType = 'sum' | 'avg' | 'ratio' | 'count' | 'unique_count' | 'min' | 'max' | 'median' | 'growth_mom';
 
 export type AggregationMethod = 
   | 'SUM' 

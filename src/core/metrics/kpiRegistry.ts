@@ -57,13 +57,13 @@ export const findMatchingColumn = (
     case 'income': {
       const confirmed = columns.find(c => semanticMappings[c]?.confirmed && semanticMappings[c]?.role === 'primary_metric');
       return confirmed ?? columns.find(c =>
-        /^(?:(?:total|net|gross|monthly|annual|actual)_)?(?:revenue|sales|income|order_value|deal_value|gmv|arr|mrr|amount)(?:_usd|_inr)?$/.test(norm(c))
+        /^(?:(?:total|net|gross|monthly|annual|actual)_)?(?:revenue|sales|income|order_value|deal_value|gmv|arr|mrr|amount)(?:_usd|_inr|_eur|_gbp)?$/.test(norm(c))
       ) ?? columns.find(c => /^(?:val|sales_amount|revenue_amount|deal_amount|revenue_generated|generated_revenue|contract_value|pipeline_value|total_revenue_amount)$/.test(norm(c)));
     }
 
     case 'profit':
     case 'net_profit': {
-      return columns.find((c) => /^(net_profit|profit|total_profit|gross_profit|net_income|operating_profit|margin_amt|ebitda)$/i.test(norm(c)));
+      return columns.find((c) => /^(net_profit|profit|total_profit|gross_profit|net_income|operating_profit|margin_amt|ebitda)(?:_inr|_usd|_eur|_gbp)?$/i.test(norm(c)));
     }
 
     case 'expenses':
@@ -88,7 +88,7 @@ export const findMatchingColumn = (
     }
 
     case 'orders': {
-      return columns.find((c) => /(?:^|_)(order_?id|order_?no|order_?num(?:ber)?|transaction_?id|txn_?id|deal_?id)(?:_|$)/i.test(norm(c)));
+      return columns.find(c => /^(?:txn|transaction)_?id$/.test(norm(c))) ?? columns.find((c) => /(?:^|_)(order_?id|order_?no|order_?num(?:ber)?|transaction_?id|txn_?id|deal_?id)(?:_|$)/i.test(norm(c)));
     }
 
     case 'impressions': {

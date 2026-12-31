@@ -10,10 +10,14 @@ import type { Charts } from './workspace/ChartPicker';
 import { Dashboard } from './workspace/Dashboard';
 import { Explorer, Importer, NewColumn, Preparation } from './workspace/DataTools';
 import { DatasetList, Details, Dialog, ExportPanel, Filters } from './workspace/Controls';
+import { detectTheme, themes, themeStyle } from './workspace/themes';
+import { ThemePicker, useThemePreference } from './workspace/ThemePicker';
+import { Backdrop } from './workspace/Backdrop';
 import './workspace/workspace.css';
+import './workspace/themes.css';
 
 const panels = {
-  import:'Import data', datasets:'Your datasets', filters:'Filter data', dates:'Date range',
+  theme:'Dashboard theme', import:'Import data', datasets:'Your datasets', filters:'Filter data', dates:'Date range',
   column:'New calculated column', export:'Export', details:'KPI details',
 };
 const views = [
@@ -28,6 +32,10 @@ export function App() {
   const sample = useMemo(retailDemo,[]);
   const ds = store.datasets.find(d=>d.id===store.activeDatasetId) ?? sample;
   const [view,setView] = useState<View>('dashboard');
+  const detected = useMemo(()=>detectTheme(ds),[ds]);
+  const [preference,chooseTheme] = useThemePreference(ds.id);
+  const theme = view!=='dashboard' ? 'classic' : preference==='auto' ? detected : preference;
+  const {icon:ThemeIcon,name:themeName} = themes[theme];
   const [modal,open] = useState<keyof typeof panels | null>(null);
   const [focus,setFocus] = useState(0);
   const [present,setPresent] = useState(false);
@@ -84,7 +92,8 @@ export function App() {
   const dateText = first && last ? dateRange.start || dateRange.end ? `${first} – ${last}` :
     first.slice(0,7)===last.slice(0,7) ? monthLabel(first.slice(0,7)) :
     monthLabel(first.slice(0,7), first.slice(0,4)===last.slice(0,4))+' – '+monthLabel(last.slice(0,7)) : 'All dates';
-  return <div className={'bi'+(present?' presenting':'')}>
+  return <div className={'bi'+(present?' presenting':'')} data-theme={theme} style={themeStyle(theme)}>
+    {theme!=='classic' && <Backdrop theme={theme} key={theme}/>}
     {!present && <header className="topbar"><div className="frame bar-inner">
       <button className="wordmark" aria-label="OmniBI home" onClick={()=>go('dashboard')}>
         <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#087b62"/>
@@ -100,7 +109,11 @@ export function App() {
     </div></header>}
     <main className="frame canvas">
       <div className="report-header">
-        <div className="report-name"><div><h1>{title}</h1>{ds.sample && <span className="sample">Sample data</span>}</div>
+        <div className="report-name">
+          {view==='dashboard' && <button className="theme-trigger" aria-label="Dashboard theme"
+            title={`${themeName} · ${preference==='auto'?'Automatic':'Manual'}`}
+            onClick={()=>open('theme')}><ThemeIcon/>{themeName}<ChevronDown/></button>}
+          <div><h1>{title}</h1>{ds.sample && <span className="sample">Sample data</span>}</div>
           <div className="byline"><button title="Switch datasets" onClick={()=>open('datasets')}><Database/><span className="truncate">{ds.name}</span><ChevronDown/></button>
             <span className="separator">·</span>{count(view==='prep'?ds.rowCount:rows.length)}{active && view!=='prep'?' of '+count(ds.rowCount):''} rows
             <span className="separator">·</span>{ds.columnCount} columns
@@ -115,6 +128,11 @@ export function App() {
           </> : <button className="btn" onClick={()=>go('explorer')}><Table2/>Explore data <ArrowRight/></button>}
         </div>
       </div>
+      {view!=='prep' && ds.cleaningPlan && !ds.reviewSummary &&
+        <button className="review-status" onClick={()=>go('prep')}><WandSparkles/>Recheck saved data in Data prep<ArrowRight/></button>}
+      {view!=='prep' && ds.reviewSummary && (ds.reviewSummary.flagged>0 || ds.cleaningPlan?.normalize===false) &&
+        <button className="review-status" onClick={()=>go('prep')}><WandSparkles/>
+          {ds.reviewSummary.flagged ? `${ds.cleaningPlan?.hold ? count(ds.reviewSummary.held)+' held for review' : count(ds.reviewSummary.flagged)+' flagged · review holds off'} · ${count(ds.reviewSummary.conflicts)} conflicting IDs` : 'Source view · Standardization off'}<ArrowRight/></button>}
       {active && view!=='prep' && <div className="active-filters"><Filter/>
         {Object.entries(filters.categoricalFilters).map(([col,values])=><button key={col} onClick={()=>store.setCategoricalFilter(col,[])}>{col} · {values.join(', ') || 'Blank'}<X/></button>)}
         {(dateRange.start || dateRange.end) && <button onClick={()=>store.setDateRangeFilter(null,null)}>{dateText}<X/></button>}
@@ -140,6 +158,7 @@ export function App() {
     </main>
     {notice && <button className="notice" role="status" onClick={()=>setNotice('')}>{notice}<X/></button>}
     {modal && <Dialog title={panels[modal]} close={close} wide={modal==='import'||modal==='column'}>
+      {modal==='theme' && <ThemePicker detected={detected} preference={preference} choose={value=>{chooseTheme(value);close();}}/>}
       {modal==='import' && <Importer save={d=>save(d,'dashboard')}/>}
       {modal==='column' && <NewColumn ds={ds} model={model} save={d=>save(d,'explorer')}/>}
       {modal==='datasets' && <DatasetList ds={ds} sample={sample} done={()=>{setFocus(0);go('dashboard');}} importData={()=>open('import')}/>}

@@ -5,7 +5,7 @@ import { breakdown, change, compact, count, display, histogram, label, Measure, 
 import { ChartPicker, Charts } from './ChartPicker';
 import { Row } from '../core/model/prepare';
 
-const colors = ['#039779','#7461dd','#ef9a32','#439fee','#e06e91','#8da0b3'];
+const colors = Array.from({length:6},(_,i)=>`var(--series${i+1})`);
 function metricIcon(m:Measure) {
   if (m.percent) return Percent;
   if (m.name==='Orders') return ShoppingBag;
@@ -60,7 +60,7 @@ function Metrics({rows,model,onDetails}:{rows:Row[];model:Model;onDetails:()=>vo
           <span className="truncate">{m.name === 'Revenue' || m.name === 'Profit' || m.name === 'Orders' ? 'Total ' + m.name.toLowerCase() : m.name}</span>
         </span>
         <span key={n} className={text.length>10?"metric-number long-number":"metric-number"} title={display(m,n)}>{text}</span>
-        <Spark color={i===0?'#8dffda':color} values={months.map(([,r])=>m.calc(r))}/>
+        <Spark color={i===0?'var(--highlight,#8dffda)':color} values={months.map(([,r])=>m.calc(r))}/>
         <span className="caption">{delta !== null ? <>
           <b className={delta===0?'flat':delta<0?'loss':'gain'}>{delta===0?<Minus/>:delta<0?<ArrowDownRight/>:<ArrowUpRight/>}{Math.abs(delta)}%</b>
           <span title={monthLabel(months[months.length-1][0])+' vs '+ monthLabel(months[months.length-2][0])}>vs <span className="full-month">prior month</span><span className="short-month">{monthLabel(months[months.length-2][0],true)}</span></span>
@@ -89,7 +89,7 @@ function Trend({rows, model, measure, setFocus, charts, updateCharts}:ChartSetti
     measure.symbol === model.gain.symbol && !measure.percent ? model.gain : undefined;
   const data = useMemo(()=>{
     if (buckets) {
-      const bound = (n:number) => measure.symbol + n.toLocaleString('en-US',{maximumSignificantDigits:12}) + (measure.percent?'%':'');
+      const bound = (n:number) => measure.symbol + n.toLocaleString('en-US',{maximumSignificantDigits:10}) + (measure.percent?'%':'');
       return histogram(rows,measure.column!).map(({low,high,inclusive,value})=>({
         name:low===high ? bound(low) : `${bound(low)} – ${inclusive?'':'<'}${bound(high)}`, value,
       }));
@@ -133,13 +133,13 @@ function Trend({rows, model, measure, setFocus, charts, updateCharts}:ChartSetti
           <defs>{colors.slice(0,2).map((c,i)=><linearGradient id={'wash'+i} key={c} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={c} stopOpacity={i ? .17 : .30}/><stop offset="100%" stopColor={c} stopOpacity=".012"/>
           </linearGradient>)}</defs>
-          <CartesianGrid vertical={false} stroke="#dfe8ee" strokeDasharray="4 4"/>
+          <CartesianGrid vertical={false} stroke="var(--grid,#dfe8ee)" strokeDasharray="4 4"/>
           <XAxis dataKey="name" tickLine={false} axisLine={false} minTickGap={14} dy={9}
-            tickFormatter={v=>buckets || byDate ? String(v) : String(v).slice(0,14)}/>
+            tickFormatter={v=>buckets ? String(v).split(' – ')[0] : byDate ? String(v) : String(v).slice(0,14)}/>
           <YAxis width={56} tickLine={false} axisLine={false} allowDecimals={!buckets}
             tickFormatter={n=>buckets ? compact(n) : display(measure,n,true)} tickCount={5}/>
           <Tooltip formatter={v=>buckets ? count(+v) : display(measure,+v)}
-            cursor={bars ? {fill:'#0c806510'} : {stroke:'#7b938d',strokeDasharray:'4 4'}} isAnimationActive={false}/>
+            cursor={bars ? {fill:'var(--wash)'} : {stroke:'#7b938d',strokeDasharray:'4 4'}} isAnimationActive={false}/>
           {series(buckets?'Rows':measure.name,'value',0)}
           {second && !hideSecond && series(second.name,'second',1)}
         </ComposedChart>
@@ -250,6 +250,11 @@ export function Dashboard({rows,model,onFilter,onDetails,explore,focus,setFocus,
   const showRanking = model.groups.length > (model.date ? 1 : 2);
   return <>
     <Metrics {...{rows,model,onDetails}}/>
+    {!!model.additional.length && <div className="surface extra-metrics">
+      {model.additional.map(m=><button key={m.name} title={m.detail} onClick={onDetails}>
+        <span>{m.name}</span><b>{display(m,m.calc(rows))}</b>
+      </button>)}
+    </div>}
     <div className={'charts'+(!showDistribution?' solo':'')}>
       <Trend {...{rows,model,measure,setFocus,charts,updateCharts}}/>
       {showDistribution && <Distribution {...{rows,model,measure,onFilter,charts,updateCharts}}/>}

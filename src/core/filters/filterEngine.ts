@@ -1,3 +1,4 @@
+import { calendarDay } from '../model/normalize';
 import { Dataset, GlobalFilterState } from '../../types';
 
 export interface FilterTagItem {
@@ -35,21 +36,14 @@ export const applyGlobalFilters = (
     }
   }
 
-  // Helper to parse date to comparable millisecond timestamp
-  const parseDateMs = (val: any): number | null => {
-    if (val === null || val === undefined || val === '') return null;
-    if (val instanceof Date) return val.getTime();
-    const str = String(val).trim();
-    // For YYYY-MM-DD or standard strings
-    const ms = Date.parse(str);
-    if (!isNaN(ms)) return ms;
-    // Alternative parsing for DD/MM/YYYY or similar if needed
-    const parts = str.split(/[-/]/);
-    if (parts.length === 3) {
-      const d = new Date(str);
-      if (!isNaN(d.getTime())) return d.getTime();
-    }
-    return null;
+  // A daily range must agree with the date shown in the chart, even when
+  // the source timestamp's UTC offset crosses midnight.
+  const timed = [filters.dateRange?.start,filters.dateRange?.end].some(v=>v?.includes('T'));
+  const parseDateMs = (val:unknown):number|null => {
+    const key=calendarDay(val);
+    if (!key) return null;
+    const time=timed && typeof val==='string' && val.includes('T') ? Date.parse(val) : Date.parse(key);
+    return Number.isFinite(time) ? time : null;
   };
 
   const startTimeMs = filters.dateRange?.start ? parseDateMs(filters.dateRange.start) : null;

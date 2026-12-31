@@ -1,3 +1,4 @@
+import { asFlag, calendarDay, fieldKey } from '../core/model/normalize';
 import type { Dataset, KPIDefinition } from '../types';
 import type { Row } from '../core/model/prepare';
 import { computeSum, computeUniqueCount, computeAverage, numericValue } from '../core/metrics/metricEngine';
@@ -8,14 +9,7 @@ export const count = (n: number) => n.toLocaleString('en-US', { maximumFractionD
 export const compact = (n: number) => n.toLocaleString('en-US',{ notation:'compact', maximumFractionDigits:1 });
 export const valueText = (value: unknown) => value == null || value === '' ? '—' : typeof value === 'number' ? count(value) : String(value);
 export const monthLabel = (key: string, short = false) => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-US', {month:'short', year: short ? undefined : 'numeric',timeZone:'UTC'});
-export function dateKey(value: unknown) {
-  const text = String(value ?? '').trim();
-  if (!text || /^\d+$/.test(text)) return '';
-  if (/^\d{4}-\d{2}-\d{2}/.test(text) && Number.isFinite(Date.parse(text))) return text.slice(0,10);
-  if (/^\d{4}-\d{2}$/.test(text) && Number.isFinite(Date.parse(text))) return text + '-01';
-  const d = new Date(text);
-  return Number.isNaN(+d) ? '' : [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-}
+export const dateKey = calendarDay;
 export function group(rows: Row[], key: (row: Row) => string) {
   const buckets = new Map<string, Row[]>();
   for (const row of rows) {
@@ -36,7 +30,7 @@ export interface Measure {
 }
 export function display(m: Measure, n: number, short = false) {
   if (!Number.isFinite(n)) return '—';
-  const digits = m.percent ? Number(n.toFixed(1)) : n;
+  const digits = n;
   return m.symbol + (short ? compact(digits) : count(digits)) + (m.percent ? '%' : '');
 }
 export function inspect(ds: Dataset) {
@@ -52,14 +46,20 @@ export function inspect(ds: Dataset) {
   const order = findMatchingColumn(ds,'orders');
   const revenue = findMatchingColumn(ds,'revenue');
   const profit = findMatchingColumn(ds,'profit');
-  const arranged = [...new Set([revenue, profit, ...numbers].filter((c): c is string => !!c && numbers.includes(c)))];
+  // For listing tables, a sum of prices or bedroom counts describes no
+  // individual home. Recognize this from the fields, never the visual theme.
+  const propertySize=/^(?:bedrooms?|bathrooms?|sqft(?:living)?|squarefeet|livingarea|bhk)$/;
+  const listingPrice=numbers.some(c=>propertySize.test(fieldKey(c))) ?
+    numbers.find(c=>/^(?:(?:list|listing|asking|sale|house|home|property)?price|rent|homevalue)(?:usd|inr|gbp|eur)?$/.test(fieldKey(c))) : undefined;
+  const arranged = [...new Set([revenue, profit, listingPrice, ...numbers].filter((c): c is string => !!c && numbers.includes(c)))];
   const measures: Measure[] = arranged.map(c => {
     const p = ds.profiles[c];
     const symbol = p.sampleValues.map(v => String(v).match(/[$€£¥₹]/)?.[0]).find(Boolean)
       ?? (/INR/i.test(c) ? '₹' : /EUR/i.test(c) ? '€' : /GBP/i.test(c) ? '£' : /USD/i.test(c) || (ds.sample && /revenue|sales|profit|cost|price|income|spend|salary|amount|expense/i.test(c)) ? '$' : '');
-    const percent = /%|percentage/i.test(c) || p.inferredType === 'percentage';
-    const average = percent || /rate|rating|score|unit.?price|average|temperature/i.test(c);
-    return { aggregation: average ? "avg" : "sum", name: label(c), symbol: percent ? '' : symbol, percent, column:c,
+    const percent = /%|percentage|(?:^|_)pct$/i.test(c) || p.inferredType === 'percentage';
+    const listingAverage = listingPrice && (c===listingPrice || propertySize.test(fieldKey(c)));
+    const average = listingAverage || percent || /rate|rating|score|unit.?(price|cost)|delivery.?days|average|temperature/i.test(c);
+    return { aggregation: average ? "avg" : "sum", name: (listingAverage ? 'Avg. ' : '') + label(c).replace(/ (inr|usd|gbp|eur)$/i,(_,currency:string)=>' '+currency.toUpperCase()).replace(/^./,s=>s.toUpperCase()), symbol: percent ? '' : symbol, percent, column:c,
       calc: (rows: Row[]) => average ? computeAverage(rows,c) : computeSum(rows,c),
       detail: `${average ? 'Average' : 'Sum'} of [${c}]` };
   });
@@ -72,14 +72,14 @@ export function inspect(ds: Dataset) {
   if (gain) cards.push(gain);
   if (order) cards.push(orders);
   if (rev && order) {
-    cards.push({ name:'Avg. order value', aggregation:'avg', column:revenue, symbol:rev.symbol, detail:`Sum of [${revenue}] per distinct [${order}]`,
+    cards.push({ name:'Avg. order value', aggregation:'ratio', column:revenue, symbol:rev.symbol, detail:`Sum of [${revenue}] per distinct [${order}]`,
       calc: rows => {
         const valid = rows.filter(r => String(r[order] ?? '').trim());
         return rev.calc(valid) / orders.calc(valid);
       } });
   }
-  if (rev && gain) cards.push({ name:'Profit margin', aggregation:'avg', symbol:'', percent:true, detail:'Total profit ÷ total revenue × 100',
-    calc: rows => 100 * gain.calc(rows) / rev.calc(rows) });
+  if (rev && gain) cards.push({ name:'Profit margin', aggregation:'ratio', symbol:'', percent:true, detail:'Total profit ÷ total revenue × 100',
+    calc: rows => { const sales=rev.calc(rows); return sales ? 100 * gain.calc(rows) / sales : NaN; } });
   for (const measure of measures) if (!cards.includes(measure)) cards.push(measure);
   cards.push(records);
   for (const c of groups) {
@@ -88,23 +88,54 @@ export function inspect(ds: Dataset) {
   }
   measures.push(records);
   if (order) measures.push(orders);
+  const primary=cards.slice(0,4);
+  const additional:Measure[]=[];
+  const customer=ds.columns.find(c=>/^(customer|client|buyer)id$/.test(fieldKey(c)));
+  const units=measures.find(m=>m.column && /^(quantity|qty|units|unitssold)$/.test(fieldKey(m.column)));
+  const returned=ds.columns.find(c=>/^(returned|isreturned|returnflag)$/.test(fieldKey(c)));
+  if (order && rev) {
+    const margin=cards.find(m=>m.name==='Profit margin' && !m.column);
+    if (margin && profit && /gross/i.test(profit)) margin.name='Gross margin';
+    if (margin && !primary.includes(margin) && (units || customer || returned)) additional.push(margin);
+    if (units && !primary.includes(units)) additional.push(units);
+    if (customer) additional.push({
+      name:'Unique customers',symbol:'',column:customer,aggregation:'unique_count',
+      detail:`Distinct [${customer}]`,calc:rows=>computeUniqueCount(rows,customer),
+    });
+    if (returned) additional.push({
+      name:'Return rate',symbol:'',aggregation:'ratio',percent:true,
+      detail:`Distinct returned [${order}] ÷ orders with a known [${returned}] flag × 100`,
+      calc:rows=>{
+        const known=new Set<string>(), yes=new Set<string>();
+        for (const row of rows) {
+          const id=String(row[order]??'').trim(), value=asFlag(row[returned]);
+          if (!id || value===undefined) continue;
+          known.add(id);
+          if (value) yes.add(id);
+        }
+        return known.size ? 100*yes.size/known.size : NaN;
+      },
+    });
+    for (const m of additional) if (!measures.includes(m) && !measures.some(v=>v.name===m.name)) measures.push(m);
+  }
   const remaining = [...groups];
-  function pick(pattern: RegExp) {
-    const index = remaining.findIndex(c => pattern.test(c));
+  function pick(pattern: RegExp, preferred?:RegExp) {
+    const best=preferred ? remaining.findIndex(c=>preferred.test(c)) : -1;
+    const index = best>=0 ? best : remaining.findIndex(c => pattern.test(c));
     return remaining.splice(Math.max(index,0),1)[0] ?? groups[0];
   }
   const date = dates[0];
   const days = date ? ds.data.map(r => dateKey(r[date])).filter(Boolean).sort() : [];
   return {
-    numbers, groups, date, days, measures, cards: cards.slice(0,4), gain,
-    category: pick(/category|segment|department|channel|type/i),
-    region: pick(/region|country|city|market|territory/i),
+    numbers, groups, date, days, measures, cards:primary, additional, indicators:[...primary,...additional], gain,
+    category: pick(/category|segment|department|channel|type/i,/category/i),
+    region: pick(/region|country|city|market|territory/i,/region/i),
     product: pick(/product(?!.*category)|customer(?!.*segment)|item|name/i),
   };
 }
 export type Model = ReturnType<typeof inspect>;
 export function dashboardKPIs(model: Model, rows: Row[]): KPIDefinition[] {
-  return model.cards.flatMap((m,i) => {
+  return model.indicators.flatMap((m,i) => {
     const value = m.calc(rows);
     if (!Number.isFinite(value)) return [];
     return [{
