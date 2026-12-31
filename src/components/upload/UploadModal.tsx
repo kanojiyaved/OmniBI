@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { parseUploadedFile } from '../../core/parser/universalParser';
-import { parseCSVContent } from '../../core/parser/csvParser';
+import { parseUploadedFile, UniversalParseOutput } from '../../core/parser/universalParser';
+import { createDataset, createSampleDataset } from '../../core/parser/createDataset';
 import { SAMPLE_DATASETS, SampleDatasetEntry } from '../../data/sampleDatasets';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -32,19 +32,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [excelSheets, setExcelSheets] = useState<string[]>([]);
-  const [selectedSheet, setSelectedSheet] = useState<string>('');
-  const [stagedFile, setStagedFile] = useState<File | null>(null);
-  const [previewData, setPreviewData] = useState<{ columns: string[]; rows: any[] } | null>(null);
-
+  const [staged, setStaged] = useState<{ file: File; result: UniversalParseOutput } | null>(null);
+  const request = useRef(0);
+  const excelSheets = staged?.result.sheetNames ?? [];
+  const selectedSheet = staged?.result.activeSheet;
+  const stagedFile = staged?.file;
+  const previewData = staged?.result.parseResult;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const resetState = () => {
     setError(null);
-    setExcelSheets([]);
-    setSelectedSheet('');
-    setStagedFile(null);
-    setPreviewData(null);
+    request.current++;
+    setLoading(false);
+    setStaged(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleClose = () => {
@@ -71,138 +72,37 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     }
   };
 
-  const handleFileSelected = async (file: File) => {
+  const handleFileSelected = async (file: File, sheet?: string) => {
+    const current = ++request.current;
     setError(null);
-    setStagedFile(file);
+    setLoading(true);
+    if (!sheet) setStaged(null);
     try {
-      setLoading(true);
-      const res = await parseUploadedFile(file);
-
-      if (res.isExcel && res.sheetNames && res.sheetNames.length > 1) {
-        setExcelSheets(res.sheetNames);
-        setSelectedSheet(res.activeSheet || res.sheetNames[0]);
-      }
-
-      if (res.parseResult.data.length === 0) {
-        setError('The file contains no readable data rows.');
-        setPreviewData(null);
-        return;
-      }
-
-      setPreviewData({
-        columns: res.parseResult.columns,
-        rows: res.parseResult.data.slice(0, 5),
-      });
-    } catch (err: any) {
-      setError(err?.message || 'Failed to parse file. Please verify CSV or Excel structure.');
-      setPreviewData(null);
+      const result = await parseUploadedFile(file, sheet);
+      if (current !== request.current) return;
+      setStaged({ file, result });
+      if (!result.parseResult.data.length) setError('No readable rows. Select another sheet or file.');
+    } catch (err) {
+      if (current === request.current) setError(err instanceof Error ? err.message : 'Failed to parse file.');
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   };
 
-  const handleSheetChange = async (sheetName: string) => {
-    if (!stagedFile) return;
-    setSelectedSheet(sheetName);
+  const commitDataset = (build: () => Dataset) => {
     try {
-      setLoading(true);
-      const res = await parseUploadedFile(stagedFile, sheetName);
-      setPreviewData({
-        columns: res.parseResult.columns,
-        rows: res.parseResult.data.slice(0, 5),
-      });
-    } catch (err: any) {
-      setError(`Failed to read sheet "${sheetName}": ${err?.message}`);
-    } finally {
-      setLoading(false);
+      const dataset = build();
+      addDataset(dataset);
+      const { error } = useAppStore.getState();
+      if (error) throw new Error(error);
+      handleClose();
+      onDatasetLoaded?.(dataset.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import dataset.');
     }
   };
 
-  const commitDataset = async (
-    name: string,
-    columns: string[],
-    data: Record<string, any>[],
-    fileSize: number
-  ) => {
-    const datasetId = `ds-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-    const ext = name.split('.').pop()?.toLowerCase() || '';
-    const format = ext === 'xls' ? 'xls' : ext === 'xlsx' ? 'xlsx' : 'csv';
-
-    const newDataset: Dataset = {
-      id: datasetId,
-      name,
-      fileName: name,
-      fileFormat: format,
-      fileSize,
-      uploadedAt: new Date().toISOString(),
-      rowCount: data.length,
-      columnCount: columns.length,
-      columns,
-      data,
-      availableSheets: excelSheets.length > 0 ? excelSheets : ['Sheet1'],
-      activeSheet: selectedSheet || 'Sheet1',
-      processingStatus: 'ready',
-      profiles: {},
-      quality: {
-        overallScore: 95,
-        totalRows: data.length,
-        totalColumns: columns.length,
-        duplicateRowsCount: 0,
-        missingCellsCount: 0,
-        missingDataPercentage: 0,
-        anomaliesDetected: [],
-      },
-      detectedDomain: {
-        domain: 'general' as any,
-        confidence: 0.90,
-        reasoning: ['Universal file ingested successfully'],
-        domainLabel: 'General Enterprise Tabular',
-      },
-      semanticMappings: {},
-    };
-
-    addDataset(newDataset);
-    if (onDatasetLoaded) {
-      onDatasetLoaded(datasetId);
-    }
-    handleClose();
-  };
-
-  const handleConfirmUpload = async () => {
-    if (!stagedFile) return;
-    try {
-      setLoading(true);
-      const res = await parseUploadedFile(stagedFile, selectedSheet || undefined);
-      await commitDataset(
-        stagedFile.name,
-        res.parseResult.columns,
-        res.parseResult.data,
-        stagedFile.size
-      );
-    } catch (err: any) {
-      setError(err?.message || 'Failed to process dataset.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleLoadSample = (sample: SampleDatasetEntry) => {
-    try {
-      setLoading(true);
-      const parseRes = parseCSVContent(sample.csvContent);
-      commitDataset(
-        sample.name,
-        parseRes.columns,
-        parseRes.data,
-        sample.csvContent.length
-      );
-    } catch (err: any) {
-      setError(`Failed to load sample dataset: ${err?.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleLoadSample = (sample: SampleDatasetEntry) => commitDataset(() => createSampleDataset(sample));
 
   return (
     <Modal
@@ -234,6 +134,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             onChange={(e) => {
               if (e.target.files && e.target.files[0]) {
                 handleFileSelected(e.target.files[0]);
+                e.target.value = "";
               }
             }}
           />
@@ -284,7 +185,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <button
                   key={sheet}
                   type="button"
-                  onClick={() => handleSheetChange(sheet)}
+                  onClick={() => staged && handleFileSelected(staged.file, sheet)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                     selectedSheet === sheet
                       ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
@@ -299,7 +200,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         )}
 
         {/* Live File Preview Table */}
-        {previewData && (
+        {staged && previewData && previewData.data.length > 0 && !isLoading && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
               <span className="flex items-center gap-1.5">
@@ -321,7 +222,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono text-slate-600">
-                  {previewData.rows.map((row, idx) => (
+                  {previewData.data.slice(0, 5).map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50">
                       {previewData.columns.map((col) => (
                         <td key={col} className="px-3 py-1.5 whitespace-nowrap truncate max-w-[150px]">
@@ -337,7 +238,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             <div className="flex justify-end mt-2">
               <Button
                 variant="primary"
-                onClick={handleConfirmUpload}
+                onClick={() => commitDataset(() => createDataset(staged.result))}
                 isLoading={isLoading}
                 rightIcon={<ArrowRight className="w-4 h-4" />}
               >

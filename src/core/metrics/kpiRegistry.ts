@@ -41,7 +41,7 @@ interface MetricTemplate {
 /**
  * Normalizes field name for pattern matching.
  */
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '_').trim();
+const norm = (s: string) => s.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]+/g, '_');
 
 /**
  * Finds the best dataset column matching a logical metric requirement.
@@ -55,18 +55,15 @@ export const findMatchingColumn = (
   switch (logicalKey) {
     case 'revenue':
     case 'income': {
-      // 1. Look for explicit revenue/sales column
-      const namedRev = columns.find((c) => /(?:^|_)(revenue|sales|net_sales|income|order_value|deal_value|gmv|arr|mrr|total_amount)(?:_|$)/i.test(norm(c)));
-      if (namedRev) return namedRev;
-      // 2. Check primary_metric excluding non-financial metrics (like conversions or churn)
-      const pm = columns.find((c) => (semanticMappings[c]?.role === 'primary_metric' || profiles[c]?.semanticRole === 'primary_metric') && !/conversion|click|impression|lead|churn/i.test(norm(c)));
-      if (pm) return pm;
-      return columns.find((c) => /(?:^|_)(amount|val)(?:_|$)/i.test(norm(c)));
+      const confirmed = columns.find(c => semanticMappings[c]?.confirmed && semanticMappings[c]?.role === 'primary_metric');
+      return confirmed ?? columns.find(c =>
+        /^(?:(?:total|net|gross|monthly|annual|actual)_)?(?:revenue|sales|income|order_value|deal_value|gmv|arr|mrr|amount)(?:_usd|_inr)?$/.test(norm(c))
+      ) ?? columns.find(c => /^(?:val|sales_amount|revenue_amount|deal_amount|revenue_generated|generated_revenue|contract_value|pipeline_value|total_revenue_amount)$/.test(norm(c)));
     }
 
     case 'profit':
     case 'net_profit': {
-      return columns.find((c) => /(?:^|_)(net_profit|profit|net_income|operating_profit|margin_amt|ebitda)(?:_|$)/i.test(norm(c)));
+      return columns.find((c) => /^(net_profit|profit|total_profit|gross_profit|net_income|operating_profit|margin_amt|ebitda)$/i.test(norm(c)));
     }
 
     case 'expenses':
@@ -84,14 +81,14 @@ export const findMatchingColumn = (
       // Check entity_id with customer/client/buyer
       const ent = columns.find((c) => 
         (semanticMappings[c]?.role === 'entity_id' || profiles[c]?.semanticRole === 'entity_id') &&
-        /(?:^|_)(customer|client|buyer|account|user)(?:_|$)/i.test(norm(c))
+        /^(customer|client|buyer|account|user)(?:_id|_name|_nm|_no)?$/i.test(norm(c))
       );
       if (ent) return ent;
-      return columns.find((c) => /(?:^|_)(customer|client|buyer|customer_?name|cust_?name|account_?name|user_?id|cust_?id)(?:_|$)/i.test(norm(c)));
+      return columns.find((c) => /^(customer|client|buyer|customer_?name|cust_?name|account_?name|user_?id|cust_?id)$/i.test(norm(c)));
     }
 
     case 'orders': {
-      return columns.find((c) => /(?:^|_)(order_?id|order_?no|order_?num|transaction_?id|txn_?id|deal_?id)(?:_|$)/i.test(norm(c)));
+      return columns.find((c) => /(?:^|_)(order_?id|order_?no|order_?num(?:ber)?|transaction_?id|txn_?id|deal_?id)(?:_|$)/i.test(norm(c)));
     }
 
     case 'impressions': {
@@ -169,7 +166,7 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
       return {
         value: val,
         provenance: `Sum of "${col}" across ${data.length} records`,
-        comparison: {
+        comparison: growth.growthPct === null ? undefined : {
           previousValue: growth.previousPeriod,
           currentValue: growth.currentPeriod,
           changePercentage: growth.growthPct,
@@ -189,16 +186,16 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
     isPositiveGood: true,
     format: 'compact',
     category: 'Sales Volume',
-    compute: (data) => ({
-      value: computeCount(data),
-      provenance: `Count of total order/transaction records (${data.length} rows)`,
+    compute: (data, matched) => ({
+      value: matched.orders ? computeUniqueCount(data, matched.orders) : computeCount(data),
+      provenance: matched.orders ? `Distinct nonblank values of "${matched.orders}"` : 'No order ID found. Each row counts as an order.',
     }),
   },
   {
     metricId: 'sales_aov',
     metricName: 'Average Order Value (AOV)',
     domain: 'sales',
-    formula: 'SUM(revenue) / COUNT(orders)',
+    formula: 'SUM(revenue) / COUNT(records)',
     aggregationMethod: 'RATIO',
     requiredFields: ['revenue'],
     isPositiveGood: true,
@@ -206,12 +203,14 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
     category: 'Unit Economics',
     compute: (data, matched) => {
       const col = matched['revenue'];
-      const rev = computeSum(data, col);
-      const cnt = computeCount(data);
+      const orders = matched.orders ? data.filter(row => String(row[matched.orders] ?? '').trim()) : data;
+      const rev = computeSum(orders, col);
+      const cnt = matched.orders ? computeUniqueCount(orders, matched.orders) : computeCount(orders);
+      if (!cnt) return { value: null, provenance: 'No valid order IDs.' };
       const val = computeRatio(rev, cnt);
       return {
         value: val,
-        provenance: `Total revenue (${rev}) divided by order volume (${cnt})`,
+        provenance: `Revenue (${rev}) divided by ${cnt} ${matched.orders ? "distinct orders" : "rows (no order ID)"}`,
       };
     },
   },
@@ -233,7 +232,7 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
       return {
         value: val,
         provenance: `Sum of profit column "${col}" across ${data.length} records`,
-        comparison: {
+        comparison: growth.growthPct === null ? undefined : {
           previousValue: growth.previousPeriod,
           currentValue: growth.currentPeriod,
           changePercentage: growth.growthPct,
@@ -288,7 +287,7 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
     metricId: 'sales_revenue_growth',
     metricName: 'Revenue Growth Rate',
     domain: 'sales',
-    formula: '((Current_Revenue - Previous_Revenue) / Previous_Revenue) * 100',
+    formula: '((Current_Revenue - Previous_Revenue) / ABS(Previous_Revenue)) * 100',
     aggregationMethod: 'GROWTH',
     requiredFields: ['revenue', 'date'],
     isPositiveGood: true,
@@ -300,8 +299,10 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
       const growth = computeMoMGrowth(data, rCol, dCol);
       return {
         value: growth.growthPct,
-        provenance: `Period-over-period growth of "${rCol}" partitioned chronologically by "${dCol}"`,
-        comparison: {
+        provenance: growth.growthPct === null
+          ? 'Requires consecutive calendar months and a nonzero previous total.'
+          : `${rCol} growth from ${growth.previousMonth} to ${growth.currentMonth}`,
+        comparison: growth.growthPct === null ? undefined : {
           previousValue: growth.previousPeriod,
           currentValue: growth.currentPeriod,
           changePercentage: growth.growthPct,
@@ -486,7 +487,7 @@ export const METRIC_REGISTRY_TEMPLATES: MetricTemplate[] = [
       return {
         value: val,
         provenance: `Sum of gross income / revenue from "${col}"`,
-        comparison: {
+        comparison: growth.growthPct === null ? undefined : {
           previousValue: growth.previousPeriod,
           currentValue: growth.currentPeriod,
           changePercentage: growth.growthPct,
@@ -700,7 +701,19 @@ export const buildDynamicKPIRegistry = (
 
   const registryMetrics: RegistryMetricDefinition[] = [];
 
-  for (const template of METRIC_REGISTRY_TEMPLATES) {
+  const orderColumn = findMatchingColumn(dataset, 'orders');
+  const revenueColumn = findMatchingColumn(dataset, 'revenue');
+  for (const base of METRIC_REGISTRY_TEMPLATES) {
+    const template = { ...base };
+    if (orderColumn && (base.metricId === 'sales_orders' || base.metricId === 'sales_aov')) {
+      template.requiredFields = [...base.requiredFields, 'orders'];
+      if (base.metricId === 'sales_orders') {
+        template.formula = 'COUNT(DISTINCT orders)';
+        template.aggregationMethod = 'DISTINCT_COUNT';
+      } else {
+        template.formula = 'SUM(revenue WHERE orders IS NOT BLANK) / COUNT(DISTINCT orders)';
+      }
+    }
     // 1. Resolve required fields to actual dataset columns
     const matchedCols: Record<string, string> = {};
     const missingFields: string[] = [];
@@ -760,8 +773,8 @@ export const buildDynamicKPIRegistry = (
 
     try {
       const result = template.compute(data, matchedCols, dateCol);
-      const calcVal = result.value !== null ? Number(result.value) : 0;
-      const formatted = formatMetricValue(calcVal, template.format);
+      const calcVal = result.value;
+      const formatted = calcVal === null ? 'N/A' : formatMetricValue(calcVal, template.format);
 
       registryMetrics.push({
         metricId: template.metricId,
@@ -776,7 +789,8 @@ export const buildDynamicKPIRegistry = (
         dataProvenance: result.provenance,
         comparisonPeriod: result.comparison,
         confidence: 0.95,
-        availabilityStatus: 'available',
+        availabilityStatus: calcVal === null ? 'insufficient_data' : 'available',
+        unavailabilityReason: calcVal === null ? result.provenance : undefined,
         isPositiveGood: template.isPositiveGood,
         sparklineData: result.sparkline,
         category: template.category,
@@ -806,8 +820,9 @@ export const buildDynamicKPIRegistry = (
   const availableMetrics = registryMetrics.filter((m) => m.availabilityStatus === 'available');
 
   // Select top 4 to 6 active KPIs aligned with dataset domain
-  const domainSpecific = availableMetrics.filter((m) => m.domain === domain);
-  const generalAvailable = availableMetrics.filter((m) => m.domain !== domain);
+  const showSales = domain === 'sales' || domain === 'ecommerce' || (domain === 'general' && (orderColumn || revenueColumn));
+  const domainSpecific = availableMetrics.filter(m => m.domain === (showSales ? 'sales' : domain));
+  const generalAvailable = domain === 'general' && !showSales ? [] : availableMetrics.filter(m => m.domain === 'general');
   const activeKPIs = [...domainSpecific, ...generalAvailable].slice(0, 6);
 
   return {

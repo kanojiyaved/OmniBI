@@ -75,10 +75,9 @@ export const applyGlobalFilters = (
     if (dateCol && (startTimeMs !== null || endTimeMs !== null)) {
       const val = row[dateCol];
       const rowTime = parseDateMs(val);
-      if (rowTime !== null) {
-        if (startTimeMs !== null && rowTime < startTimeMs) return false;
-        if (endTimeMs !== null && rowTime > endTimeMs) return false;
-      }
+      if (rowTime === null) return false;
+      if (startTimeMs !== null && rowTime < startTimeMs) return false;
+      if (endTimeMs !== null && rowTime > endTimeMs) return false;
     }
 
     // 3. Categorical Filters
@@ -100,7 +99,7 @@ export const applyGlobalFilters = (
           const rawCell = row[col];
           const numVal = typeof rawCell === 'number'
             ? rawCell
-            : Number(String(rawCell ?? '').replace(/[$€£¥,%\s]/g, ''));
+            : Number(String(rawCell ?? '').replace(/[$€£¥₹,%\s]/g, ''));
 
           if (!isNaN(numVal)) {
             if (range.min !== undefined && numVal < range.min) return false;
@@ -308,7 +307,7 @@ export const getNumericRangeExtrema = (
     if (rawVal === null || rawVal === undefined) continue;
     const num = typeof rawVal === 'number'
       ? rawVal
-      : Number(String(rawVal).replace(/[$€£¥,%\s]/g, ''));
+      : Number(String(rawVal).replace(/[$€£¥₹,%\s]/g, ''));
     if (!isNaN(num)) {
       if (num < min) min = num;
       if (num > max) max = num;

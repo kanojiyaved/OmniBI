@@ -22,8 +22,8 @@ describe('Stage 5 - Dynamic KPI & Metric Engine', () => {
   const sampleSalesData = [
     { order_id: 'ORD-1', customer: 'Acme Corp', revenue: 1000, profit: 300, date: '2025-01-01', region: 'North' },
     { order_id: 'ORD-2', customer: 'Globex Inc', revenue: 2000, profit: 500, date: '2025-01-02', region: 'South' },
-    { order_id: 'ORD-3', customer: 'Acme Corp', revenue: 3000, profit: 1200, date: '2025-01-03', region: 'North' },
-    { order_id: 'ORD-4', customer: 'Initech LLC', revenue: 4000, profit: 1000, date: '2025-01-04', region: 'South' },
+    { order_id: 'ORD-3', customer: 'Acme Corp', revenue: 3000, profit: 1200, date: '2025-02-03', region: 'North' },
+    { order_id: 'ORD-4', customer: 'Initech LLC', revenue: 4000, profit: 1000, date: '2025-02-04', region: 'South' },
   ];
 
   beforeEach(() => {
@@ -77,7 +77,7 @@ describe('Stage 5 - Dynamic KPI & Metric Engine', () => {
     });
 
     it('7. Computes Period-over-Period (MoM) growth trajectory', () => {
-      // First half (1000 + 2000 = 3000), Second half (3000 + 4000 = 7000) -> Growth = ((7000 - 3000) / 3000) * 100 = 133.3%
+      // January (1000 + 2000 = 3000), February (3000 + 4000 = 7000) -> Growth = ((7000 - 3000) / 3000) * 100 = 133.3%
       const growth = computeMoMGrowth(sampleSalesData, 'revenue', 'date');
       expect(growth.previousPeriod).toBe(3000);
       expect(growth.currentPeriod).toBe(7000);

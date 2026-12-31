@@ -10,7 +10,7 @@ export interface DomainDetectionResult {
 }
 
 const normalize = (str: string): string =>
-  str.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').trim();
+  str.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').trim();
 
 /**
  * Inspects a set of columns, inferred types, and profiles to accurately classify

@@ -19,11 +19,12 @@ interface DynamicKPIRegistryModalProps {
 }
 
 export const DynamicKPIRegistryModal: React.FC<DynamicKPIRegistryModalProps> = ({ isOpen, onClose }) => {
-  const { datasets, activeDatasetId } = useAppStore();
+  const { datasets, activeDatasetId, getFilteredData } = useAppStore();
   const activeDataset = datasets.find((d) => d.id === activeDatasetId);
   const [filterStatus, setFilterStatus] = useState<'all' | 'available' | 'unavailable'>('all');
   const [search, setSearch] = useState('');
 
+  if (!isOpen) return null;
   if (!activeDataset) {
     return (
       <Modal isOpen={isOpen} onClose={onClose} title="Dynamic KPI Registry">
@@ -35,7 +36,8 @@ export const DynamicKPIRegistryModal: React.FC<DynamicKPIRegistryModalProps> = (
     );
   }
 
-  const registry = buildDynamicKPIRegistry(activeDataset);
+  const rows = getFilteredData();
+  const registry = buildDynamicKPIRegistry(activeDataset, rows);
   const filteredMetrics = registry.metrics.filter((m) => {
     if (filterStatus === 'available' && m.availabilityStatus !== 'available') return false;
     if (filterStatus === 'unavailable' && m.availabilityStatus === 'available') return false;
@@ -55,14 +57,14 @@ export const DynamicKPIRegistryModal: React.FC<DynamicKPIRegistryModalProps> = (
     <Modal isOpen={isOpen} onClose={onClose} title="Dynamic KPI & Metric Calculation Registry" maxWidth="4xl">
       <div className="flex flex-col gap-4 text-xs">
         {/* Registry Summary Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-900/60 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-900 rounded-xl border border-slate-800">
           <div>
             <h4 className="text-sm font-bold text-white flex items-center gap-2">
               <Calculator className="w-4 h-4 text-indigo-400" />
               Dynamic Schema Metric Audit
             </h4>
             <p className="text-slate-400 text-[11px] mt-0.5">
-              Active Dataset: <strong className="text-white">{activeDataset.name}</strong> • Domain: <span className="uppercase text-indigo-300 font-semibold">{registry.domain}</span>
+              {rows.length.toLocaleString()} of {activeDataset.rowCount.toLocaleString()} records • <strong className="text-white">{activeDataset.name}</strong> • Domain: <span className="uppercase text-indigo-300 font-semibold">{registry.domain}</span>
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -118,7 +120,7 @@ export const DynamicKPIRegistryModal: React.FC<DynamicKPIRegistryModalProps> = (
         </div>
 
         {/* Metric Registry Table */}
-        <div className="max-h-[480px] overflow-y-auto rounded-xl border border-slate-800">
+        <div className="max-h-[480px] overflow-auto rounded-xl bg-slate-900 border border-slate-800">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-800 bg-slate-900/90 text-slate-300 font-semibold sticky top-0 backdrop-blur-sm">
@@ -227,7 +229,7 @@ export const DynamicKPIRegistryModal: React.FC<DynamicKPIRegistryModalProps> = (
         <div className="flex items-center justify-between text-slate-400 text-[11px] pt-1">
           <div className="flex items-center gap-1.5">
             <HelpCircle className="w-3.5 h-3.5 text-slate-500" />
-            <span>Metrics are computed deterministically from uploaded records without AI hallucination.</span>
+            <span>Calculations use the current dashboard filters.</span>
           </div>
           <Button variant="outline" size="sm" onClick={onClose}>
             Close

@@ -130,6 +130,10 @@ export interface Dataset {
   columns: string[];
   data: Record<string, any>[];
   rawRows?: Record<string, any>[];
+  sourceColumns?: string[];
+  cleaningPlan?: import('../core/model/prepare').CleaningPlan;
+  formulas?: import('../core/model/formula').FormulaColumn[];
+  sample?: boolean;
   cleaningHistory?: CleaningHistoryItem[];
   availableSheets: string[];
   activeSheet?: string;

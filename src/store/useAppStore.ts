@@ -17,7 +17,7 @@ import { profileEntireDataset } from '../core/profiler/profilePipeline';
 import { DOMAIN_ONTOLOGIES } from '../core/semantic/domainOntology';
 import { generateDynamicKPIs } from '../core/metrics/kpiGenerator';
 import { recommendChartsForDataset } from '../core/charts/chartRecommender';
-import { applyGlobalFilters } from '../core/filters/filterEngine';
+import { applyGlobalFilters, getFilteredDataset } from '../core/filters/filterEngine';
 import { executeNaturalLanguageQuery } from '../core/ai/queryExecutor';
 import { saveDatasetToStorage, deleteDatasetFromStorage } from '../core/storage/indexedDbStorage';
 import { DEFAULT_USERS, canUserPerform, createDatasetHistoryRecord } from '../core/security/authManager';
@@ -204,6 +204,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ? (remaining.length > 0 ? remaining[0].id : null)
         : state.activeDatasetId;
 
+      const next = remaining.find(d => d.id === nextActiveId);
+
       // Remove from IndexedDB
       deleteDatasetFromStorage(id).catch(() => {});
 
@@ -217,6 +219,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       return {
         datasets: remaining,
         activeDatasetId: nextActiveId,
+        kpis: next ? generateDynamicKPIs(next) : [],
+        charts: next ? recommendChartsForDataset(next) : [],
         filters: initialFilters,
         datasetHistory: [historyItem, ...state.datasetHistory],
       };
@@ -227,6 +231,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         return { error: `Access Denied: Role "${state.currentUser.role}" is not authorized to replace datasets.` };
       }
 
+      const previous = state.datasets.find(d => d.id === id);
+      if (!previous) return { error: 'The dataset being replaced no longer exists.' };
+      updatedDataset = { ...updatedDataset, id, tenantId: previous.tenantId, ownerId: previous.ownerId };
       saveDatasetToStorage(updatedDataset).catch(() => {});
 
       const historyItem = createDatasetHistoryRecord(
@@ -239,6 +246,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       return {
         datasets: state.datasets.map((d) => (d.id === id ? updatedDataset : d)),
         activeDatasetId: updatedDataset.id,
+        kpis: generateDynamicKPIs(updatedDataset),
+        charts: recommendChartsForDataset(updatedDataset),
         error: null,
         filters: initialFilters,
         datasetHistory: [historyItem, ...state.datasetHistory],
@@ -479,8 +488,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     try {
       const state = get();
-      const active = state.datasets.find((d) => d.id === state.activeDatasetId) || state.datasets[0];
-      const result = executeNaturalLanguageQuery(trimmed, active);
+      const active = state.datasets.find((d) => d.id === state.activeDatasetId);
+      const view = active && getFilteredDataset(active, state.filters);
+      const result = executeNaturalLanguageQuery(trimmed, view);
 
       const aiMessage: ChatMessage = {
         id: `ai-${Date.now()}`,
@@ -556,7 +566,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         understandingReport,
       };
 
-      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(updatedDataset) : state.kpis;
+      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(getFilteredDataset(updatedDataset, state.filters)) : state.kpis;
       const computedCharts = state.activeDatasetId === datasetId ? recommendChartsForDataset(updatedDataset) : state.charts;
 
       return {
@@ -595,7 +605,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         understandingReport,
       };
 
-      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(updatedDataset) : state.kpis;
+      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(getFilteredDataset(updatedDataset, state.filters)) : state.kpis;
       const computedCharts = state.activeDatasetId === datasetId ? recommendChartsForDataset(updatedDataset) : state.charts;
 
       return {
@@ -629,7 +639,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         understandingReport,
       };
 
-      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(updatedDataset) : state.kpis;
+      const computedKPIs = state.activeDatasetId === datasetId ? generateDynamicKPIs(getFilteredDataset(updatedDataset, state.filters)) : state.kpis;
       const computedCharts = state.activeDatasetId === datasetId ? recommendChartsForDataset(updatedDataset) : state.charts;
 
       return {
@@ -668,7 +678,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         semanticMappings: updatedMappings,
       };
 
-      const computedKPIs = generateDynamicKPIs(updatedDataset);
+      const computedKPIs = generateDynamicKPIs(getFilteredDataset(updatedDataset, state.filters));
       const computedCharts = recommendChartsForDataset(updatedDataset);
 
       return {
@@ -704,7 +714,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         understandingReport,
       };
 
-      const computedKPIs = generateDynamicKPIs(updatedDataset);
+      const computedKPIs = generateDynamicKPIs(getFilteredDataset(updatedDataset, state.filters));
       const computedCharts = recommendChartsForDataset(updatedDataset);
 
       return {
@@ -722,7 +732,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!dataset) return state;
 
       return {
-        kpis: generateDynamicKPIs(dataset),
+        kpis: generateDynamicKPIs(getFilteredDataset(dataset, state.filters)),
       };
     }),
 

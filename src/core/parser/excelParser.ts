@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { excelReaderBuffer } from './excelZip';
 import { normalizeHeaders, sanitizeCellValue, ParseResult } from './csvParser';
 
 export interface ExcelWorkbookInfo {
@@ -12,10 +13,10 @@ export interface ExcelWorkbookInfo {
  * Guarantees zero execution of formulas, macros, or embedded scripts.
  */
 export const parseExcelBuffer = (buffer: ArrayBuffer, targetSheetName?: string): ExcelWorkbookInfo => {
-  const workbook = XLSX.read(buffer, {
+  const workbook = XLSX.read(excelReaderBuffer(buffer), {
     type: 'array',
-    cellDates: true,
-    cellNF: false,
+    cellDates: false,
+    cellNF: true,
     cellText: false,
     cellFormula: false, // Security: Never compute or execute spreadsheet formulas
     cellHTML: false,    // Security: Never execute embedded HTML
@@ -45,6 +46,19 @@ export const parseExcelBuffer = (buffer: ArrayBuffer, targetSheetName?: string):
         delimiterDetected: 'excel',
       },
     };
+  }
+
+  // Decode Excel date serials directly. JS Date conversion can move midnight
+  // into the prior day through time-zone offsets and millisecond rounding.
+  const date1904 = !!workbook.Workbook?.WBProps?.date1904;
+  for (const address of Object.keys(worksheet)) {
+    const cell = worksheet[address];
+    if (cell.t !== 'n' || !cell.z || !XLSX.SSF.is_date(cell.z)) continue;
+    const date = XLSX.SSF.parse_date_code(cell.v, { date1904 });
+    if (date) {
+      cell.t = 's';
+      cell.v = [date.y, String(date.m).padStart(2, '0'), String(date.d).padStart(2, '0')].join('-');
+    }
   }
 
   // Convert worksheet to raw json rows
@@ -82,10 +96,7 @@ export const parseExcelBuffer = (buffer: ArrayBuffer, targetSheetName?: string):
     }
     const rowObj: Record<string, any> = {};
     columns.forEach((colName, colIdx) => {
-      let val = r[colIdx];
-      if (val instanceof Date) {
-        val = val.toISOString().split('T')[0];
-      }
+      const val = r[colIdx];
       rowObj[colName] = sanitizeCellValue(val !== undefined ? val : null);
     });
     data.push(rowObj);

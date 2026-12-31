@@ -1,0 +1,489 @@
+/* Shared workspace surfaces and controls */
+.bi {
+  --ink:#142837; --sub:#5e717f; --edge:#dde6e9; --paper:#fff;
+  --green:#087b62; --wash:#eaf7f2; --gap:clamp(14px,1.4vw,23px);
+  min-height:100vh; background:radial-gradient(ellipse at 10% 0,#e6f3ef,transparent 34%),linear-gradient(115deg,#f5f8f9,#f1f5f9); color:var(--ink);
+  font: 14px/1.5 Inter,"Segoe UI",Arial,sans-serif;
+  letter-spacing:-.012em; font-variant-numeric:tabular-nums;
+}
+.bi :is(button,input,textarea,select) { font:inherit; letter-spacing:inherit; color:inherit }
+.bi :is(button,select,summary) { cursor:pointer }
+.bi button { display:inline-flex; align-items:center; justify-content:center; gap:8px; transition:background .14s,color .14s,border-color .14s,box-shadow .14s }
+.bi button:disabled { cursor:default; opacity:.55 }
+.bi button:focus-visible,.bi summary:focus-visible,.bi .choice:focus-within { outline:3px solid #90d8c3; outline-offset:2px }
+.bi .lucide { width:17px; height:17px; flex:none; stroke-width:1.8 }
+.bi h1,.bi h2,.bi b,.bi strong { font-weight:650 }
+.bi h1 { font-size:clamp(25px,2.2vw,34px); line-height:1.2; letter-spacing:-.045em; overflow-wrap:anywhere }
+.bi h2 { font-size:17px; line-height:1.4; letter-spacing:-.03em; overflow-wrap:anywhere }
+.bi small,.bi .muted { color:var(--sub); font-size:12.5px; font-weight:400; line-height:1.6 }
+.bi .btn,.bi .choice,.bi .icon-button {
+  display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; gap:8px;
+  min-height:38px; padding:0 14px; background:white; border:1px solid #dce2e6;
+  color:#35434e; font-size:13px; font-weight:550; border-radius:9px;
+  box-shadow:0 1px 2px #17293908; white-space:nowrap;
+}
+.bi .icon-button { border-color:transparent; box-shadow:none; padding:0 9px }
+.bi .btn:has(>svg:only-child):not(:has(span)) { padding-inline:12px }
+.bi .btn:hover:not(:disabled),.bi .choice:hover,.bi .icon-button:hover { background:#f5f8f8; border-color:#c4d0d3 }
+.bi .btn.primary { color:white; background:linear-gradient(125deg,#079478,#006653); border-color:#08725c; box-shadow:0 3px 7px #065e4c22,inset 0 1px #ffffff36 }
+.bi .btn.primary:hover:not(:disabled) { background:#056450; border-color:#045846 }
+.bi .btn.chosen { border-color:#a0d7c5; color:var(--green); background:var(--wash) }
+.bi .btn .lucide-chevron-down,.bi .choice .lucide { width:14px; height:14px }
+.bi .frame { width:min(92%,1510px); margin-inline:auto }
+.bi .topbar { background:white; border-bottom:1px solid var(--edge) }
+.bi .bar-inner,.bi nav,.bi .bar-actions,.bi .tools,.bi .report-header,.bi .byline,.bi .report-name>div,.bi .panel-heading,.bi .report-bottom,.bi .report-bottom>span,.bi .active-filters {
+  display:flex; align-items:center;
+}
+.bi .bar-inner { height:70px; gap:clamp(32px,5vw,90px) }
+.bi .wordmark { font-size:23px; font-weight:750; letter-spacing:-.055em; gap:0 }
+.bi .wordmark svg { width:36px; height:36px; margin-right:9px }
+.bi .wordmark span { color:var(--green) }
+.bi nav { position:relative; height:100%; gap:clamp(18px,2.3vw,46px) }
+.bi nav button { height:100%; position:relative; color:#687583; white-space:nowrap; font-size:14px; font-weight:500 }
+.bi nav button:hover,.bi nav [aria-current],.bi .byline button:hover,.bi .report-bottom button:hover { color:var(--green) }
+.bi nav [aria-current] { font-weight:650 }
+.bi nav::after { content:''; position:absolute; bottom:-1px; left:0; width:var(--tab-width); transform:translateX(var(--tab-x)); height:3px; background:var(--green); border-radius:3px 3px 0 0 }
+.bi .bar-actions { margin-left:auto; gap:12px }
+.bi .formula-btn em,.bi .formula-bar>span { font:bold italic 18px Georgia,serif; color:var(--green); letter-spacing:-.05em }
+.bi .canvas { padding:30px 0 32px }
+.bi .report-header { justify-content:space-between; gap:18px; margin-bottom:24px }
+.bi .report-name { min-width:0 }
+.bi .report-name>div { gap:12px }
+.bi .sample { flex:none; color:#266957; background:#f4fffa; padding:3px 10px; border:1px solid #cbe6dd; border-radius:99px; font-size:11.5px; font-weight:550 }
+.bi .byline { color:var(--sub); font-size:12.5px; margin-top:8px; flex-wrap:wrap; gap:8px!important }
+.bi .byline button { color:#495865; font-weight:550; gap:6px; min-width:0; max-width:285px }
+.bi .byline .lucide { width:15px; height:15px; color:#63737d }
+.bi .byline .lucide-chevron-down { width:13px }
+.bi .separator { color:#98a6af; font-weight:800 }
+.bi .tools { gap:10px; flex-wrap:wrap }
+.bi .active-filters { flex-wrap:wrap; gap:8px; margin:-4px 0 18px; font-size:12px; color:var(--green) }
+.bi .active-filters button { max-width:100%; overflow-wrap:anywhere; background:#e2f3ed; border:1px solid #bce2d3; border-radius:7px; padding:5px 9px }
+.bi .active-filters button:last-child { background:transparent; border:none }
+.bi .active-filters .lucide { width:14px; height:14px }
+.bi .surface { min-width:0; background:var(--paper); border:1px solid var(--edge); border-radius:17px; box-shadow:0 5px 14px #20364a06,0 1px 2px #20364a06 }
+.bi .metrics,.bi .charts,.bi .prep-layout { display:grid; gap:var(--gap); margin-bottom:var(--gap) }
+.bi .metrics { grid-template-columns:repeat(var(--cards),minmax(0,1fr)) }
+.bi .metric { display:flex; position:relative; flex-direction:column; align-items:flex-start; gap:0; padding:19px clamp(16px,1.55vw,26px); text-align:left; overflow:hidden; isolation:isolate; container-type:inline-size }
+.bi .metric { background:radial-gradient(ellipse at 100% 15%,color-mix(in srgb,var(--accent) 6%,white),transparent 63%),white }
+.bi .metric:hover { border-color:color-mix(in srgb,var(--accent) 30%,white); box-shadow:0 8px 22px #1e373711 }
+.bi .metric:first-child { color:white; background:linear-gradient(114deg,#073e3a 0%,#056558 62%,#00836a); border-color:#036653; box-shadow:0 5px 15px #044f451a }
+.bi .contours { position:absolute; inset:0; width:100%; height:100%; z-index:-1; stroke:#b0ffe2; stroke-width:.95; opacity:.17; fill:none }
+.bi .metric:first-child .metric-top { color:#f2fff9 }
+.bi .metric:first-child .tile { color:#baffea; background:#ffffff20; box-shadow:inset 0 0 0 1px #ffffff21 }
+.bi .metric:first-child .caption { color:#c3e4dc }
+.bi .metric:first-child .gain { background:#94fbd122; color:#aaffd9 }
+.bi .metric:first-child .loss { background:#ffdbce24; color:#ffe2d5 }
+.bi .metric .tile { background:color-mix(in srgb,var(--accent) 11%,transparent); color:color-mix(in srgb,var(--accent) 88%,black) }
+.bi .metric:has(.spark) .metric-number { max-width:63% }
+@media (min-width:601px) {
+  .bi .metric:has(.spark) .metric-number { font-size:min(clamp(24px,2.1vw,34px),11.1cqw) }
+  .bi .metric:has(.spark) .metric-number.long-number { font-size:clamp(15px,min(1.8vw,8cqw),30px) }
+  .bi .metric .spark { bottom:43px; height:40px; width:30% }
+  .bi.presenting .metric .spark { bottom:34px; height:39px }
+}
+
+.bi .short-month { display:none }
+@container (max-width:154px) {
+  .bi .full-month { display:none }
+  .bi .short-month { display:inline }
+}
+.bi .caption>span { min-width:0; text-overflow:ellipsis; overflow:hidden }
+.bi .metric-top,.bi .tile,.bi .caption,.bi .caption b { display:flex; align-items:center }
+.bi .metric-top { gap:10px; max-width:100%; font-weight:550; color:#4c5a68; font-size:13.5px }
+.bi .tile { width:31px; height:31px; border-radius:9px; flex-shrink:0; justify-content:center }
+.bi .tile svg { width:18px; height:18px; stroke-width:2 }
+.bi .metric-number { font-size:clamp(24px,2.1vw,34px); letter-spacing:-.045em; line-height:1.28; font-weight:650; margin:12px 0 8px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; z-index:1 }
+.bi .caption { font-size:11.5px; min-height:21px; gap:7px; color:#71808d; max-width:100%; white-space:nowrap }
+.bi .caption b { font-size:11.5px; font-weight:600; line-height:21px; border-radius:6px; padding:0 6px 0 4px; gap:2px }
+.bi .caption .lucide { height:14px; width:14px; stroke-width:2.3 }
+.bi .gain { color:#07815c; background:#e5f7ef }
+.bi .loss { color:#c94a43; background:#feeeeb }
+.bi .spark { position:absolute; bottom:29px; right:6.4%; width:32%; height:46px; overflow:visible }
+
+/* Dashboard */
+.bi .charts { grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) }
+.bi .charts.solo { grid-template-columns:1fr }
+.bi .charts.lower { grid-template-columns:minmax(0,1fr) minmax(0,1.55fr) }
+.bi .chart-panel,.bi .prep-card { padding:21px clamp(18px,1.75vw,28px) }
+.bi .panel-heading { min-height:32px; gap:10px; justify-content:space-between }
+.bi .choice { position:relative; min-height:32px; max-width:54%; font-size:12px; padding:0 10px; gap:8px; border-radius:8px }
+.bi .choice span { overflow:hidden; text-overflow:ellipsis }
+.bi .choice select { position:absolute; inset:0; opacity:0; width:100%; height:100% }
+.bi .panel-heading:has([aria-label$="field"]):not(:has([aria-label="Table field"])) { justify-content:flex-start; gap:5px }
+.bi .panel-heading .choice:has([aria-label="Distribution field"],[aria-label="Ranking field"]) { font-size:16px; padding:0 6px; border:none; background:#f2f6f6; font-weight:600; color:#267960; box-shadow:none; gap:5px }
+.bi .legend-line,.bi .legend-line span { display:flex; align-items:center; gap:7px }
+.bi .legend-line { margin:8px 0 18px; gap:20px; min-height:19px; color:#52616e; font-weight:500; font-size:12.5px }
+.bi .legend-line button[aria-pressed=false] { opacity:.5; text-decoration:line-through }
+.bi .legend-line i,.bi .segment-list i { width:9px; height:9px; flex:none; border-radius:50% }
+.bi .viz { height:clamp(221px,17.2vw,285px); margin:0 -5px 0 -5px; font-size:11.5px }
+.bi .viz .recharts-cartesian-axis-tick-value { fill:#657782 }
+.bi .viz .recharts-default-tooltip { border-radius:10px; box-shadow:0 5px 18px #13283214; border-color:var(--edge)!important; font-size:13px }
+.bi .distribution { display:flex; gap:clamp(13px,1.4vw,32px); align-items:center; height:calc(100% - 32px); min-height:235px }
+.bi .share-ring { position:relative; flex:0 0 46%; max-width:255px; margin-left:-2.2% }
+.bi .share-ring svg { width:100%; display:block }
+.bi .share-ring circle { transition:stroke-width .18s }
+.bi .share-ring>div { pointer-events:none; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; font-size:12px; color:var(--sub) }
+.bi .share-ring span { max-width:62%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.bi .share-ring strong { font-size:clamp(19px,1.7vw,28px); letter-spacing:-.05em; color:var(--ink) }
+.bi .segment-list { flex:1; display:grid; min-width:0; gap:5px }
+.bi .segment-list button,.bi .bars button { font-size:13px; color:#435261; min-width:0; padding:6px 0; gap:9px; justify-content:flex-start; opacity:1 }
+.bi .segment-list button:hover,.bi .bars button:hover,.bi .leaders button:hover { color:var(--green) }
+.bi .segment-list b { margin-left:auto; color:var(--ink); font-weight:600 }
+.bi .bars { display:grid; gap:11px; padding-top:21px }
+.bi .bars button { display:grid; grid-template-columns: minmax(0,30%) 1fr minmax(56px,15%); width:100%; text-align:left; gap:10px }
+.bi .bars b { font-size:12px; text-align:right; color:var(--ink) }
+.bi .track { height:11px; background:#eff4f4; border-radius:4px; overflow:hidden }
+.bi .track span { display:block; position:relative; border-radius:4px; height:100%; background:currentColor }
+.bi .dots .track { height:3px; overflow:visible; margin-inline:5px }
+.bi .dots .track span::after { content:''; background:currentColor; position:absolute; top:50%; right:0; transform:translate(50%,-50%); height:11px; width:11px; border-radius:50%; box-shadow:0 0 0 3px white,0 0 0 4px #ccdcd8 }
+.bi .dots .negative::after { left:0; right:auto; transform:translate(-50%,-50%) }
+.bi .bars button:hover .track span { opacity:1!important }
+.bi .leaders .table-wrap { margin:15px calc(-1 * clamp(18px,1.75vw,28px)) -10px }
+.bi .leaders td,.bi .leaders th { text-align:right; padding:11px 14px; font-size:12.5px }
+.bi .leaders :is(td,th):first-child { padding-left:24px; width:38px; color:#84919c }
+.bi .leaders :is(td,th):last-child { padding-right:24px }
+.bi .leaders :is(td,th):nth-child(2) { text-align:left; font-weight:550 }
+.bi .leaders th { font-size:11.5px }
+.bi .leaders tbody tr:last-child td { border-bottom:none }
+.bi .report-bottom,.bi .report-bottom>span { gap:18px; color:#687987; font-size:12px }
+.bi .report-bottom>span { margin-right:auto; gap:8px }
+.bi .report-bottom .lucide { width:15px; height:15px }
+.bi .empty { display:flex; flex-direction:column; align-items:center; gap:16px; padding:56px 15px }
+.bi.presenting .report-bottom { display:none }
+.bi.presenting .canvas { padding-top:18px }
+.bi.presenting .tools { opacity:.45 }
+.bi.presenting .tools:hover { opacity:1 }
+
+/* Chart controls */
+.bi .chart-actions,.bi .chart-picker { display:flex; align-items:center; flex:none; gap:10px; margin-left:auto }
+.bi .chart-picker { position:relative; gap:2px; padding:3px; border-radius:10px; background:#eff3f6 }
+.bi .chart-picker button { position:relative; width:30px; height:28px; color:#637684; border-radius:7px }
+.bi .chart-picker button[aria-pressed=true] { color:#027c62; background:white; box-shadow:0 1px 4px #283e4626 }
+.bi .chart-picker .lucide { height:16px; width:16px; stroke-width:2 }
+.bi .chart-picker button:is(:hover,:focus-visible) { color:var(--green) }
+.bi .chart-picker button:is(:hover,:focus-visible)::after {
+  content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); background:#132e35;
+  color:white; font-size:12px; font-weight:500; border-radius:7px; padding:4px 9px; z-index:3;
+  pointer-events:none; white-space:nowrap;
+}
+.bi .panel-heading { flex-wrap:wrap }
+.bi .panel-heading h2 { min-width:0 }
+.bi .panel-heading .choice:has([aria-label="Distribution field"],[aria-label="Ranking field"]) { max-width:46%; font-size:15px }
+.bi .chart-actions .choice { max-width:none }
+.bi .trend-panel .panel-heading h2 { flex:1 1 140px }
+.bi .segment-list button { padding-inline:6px; border-radius:7px }
+.bi .segment-list button:enabled:hover { background:#f3f8f6 }
+.bi .treemap { display:flex; height:clamp(224px,18vw,315px); margin-top:18px }
+.bi .treemap div { display:flex; flex:1; min-width:0; min-height:0; gap:4px }
+.bi .treemap button {
+  container-type:size; flex:1; flex-direction:column; gap:2px; overflow:hidden; min-width:0;
+  border-radius:10px; background:color-mix(in srgb,var(--accent) 21%,white); opacity:1;
+  color:color-mix(in srgb,var(--accent) 44%,#071321);
+}
+.bi .treemap button:enabled:hover { background:color-mix(in srgb,var(--accent) 30%,white); box-shadow:inset 0 0 0 2px var(--accent) }
+.bi .treemap button:focus-visible { outline-offset:-3px; outline-color:var(--accent) }
+.bi .treemap span { max-width:92%; font-size:13px; font-weight:550 }
+.bi .treemap b { font-size:clamp(14px,12cqw,23px); line-height:1.2; letter-spacing:-.035em }
+.bi .treemap small { font-size:12px; color:inherit }
+@container (max-width:94px) and (min-height:75px) {
+  .bi .treemap span { font-size:11px; white-space:normal; overflow-wrap:anywhere; line-height:1.25; max-height:3.75em }
+}
+@container (max-height:83px) or (max-width:90px) { .bi .treemap small { display:none } }
+@container (max-height:49px) or (max-width:42px) { .bi .treemap b { display:none } }
+@container (max-height:20px) or (max-width:27px) { .bi .treemap span { display:none } }
+
+/* Dialogs, file review and calculation editor */
+.bi .window { padding:0; width:min(94vw,510px); border-radius:18px; border:0; margin:auto; color:var(--ink); box-shadow:0 25px 85px #07191f33; max-height:92dvh; overflow:auto }
+.bi .window.wide { width:min(94vw,690px) }
+.bi .window::backdrop { background:rgba(16,33,44,.38); backdrop-filter:blur(3px) }
+.bi .window header,.bi .actions,.bi .audit,.bi .profile-fields>div,.bi .summary-band,.bi .file-row,.bi .prompt-row,.bi .table-tools,.bi .pager,.bi .formula-bar { display:flex; align-items:center; gap:12px }
+.bi .window header { padding:15px 20px 15px 25px; border-bottom:1px solid #e8ecee; position:sticky; top:0; background:white; z-index:2; justify-content:space-between }
+.bi .window h2,.bi .prep-card h2 { font-size:19px }
+.bi .window-body { padding:23px 25px 25px }
+.bi .flow { display:flex; flex-direction:column; gap:18px; min-width:0 }
+.bi .actions { justify-content:space-between; flex-wrap:wrap; border-top:1px solid var(--edge); padding-top:18px }
+.bi .drop-zone { width:100%; padding:40px 15px; background:#f6fbf9; border:1.5px dashed #89beac; border-radius:14px; flex-direction:column; gap:8px; font-size:13px; color:var(--sub) }
+.bi .drop-zone:hover,.bi .drop-zone.dragging { background:#e7f7f0; border-color:var(--green) }
+.bi .drop-zone b { color:var(--ink); font-size:18px; letter-spacing:-.035em }
+.bi .drop-zone .lucide { width:36px; height:36px; color:var(--green); margin-bottom:8px }
+.bi .drop-zone .btn { margin-top:12px }
+.bi summary { color:var(--green); font-weight:550; font-size:13px }
+.bi .samples>div,.bi .list { display:grid; gap:7px }
+.bi .samples>div { padding-top:12px }
+.bi .samples button,.bi .list>button,.bi .file-row { border:1px solid var(--edge); background:#fafbfc; color:#334754; padding:13px 15px; border-radius:10px; font-size:13px; text-align:left; justify-content:flex-start; min-width:0 }
+.bi .samples button:hover,.bi .list>button:hover { background:var(--wash) }
+.bi :is(.samples,.list) button .lucide-arrow-right { margin-left:auto }
+.bi .list .file-row { padding:6px 10px }
+.bi .file-row .open-file { justify-content:flex-start; min-width:0; flex:1; padding:8px 0 }
+.bi .open-file small { margin-left:auto; white-space:nowrap }
+.bi .file-row select { max-width:55%; margin-left:auto }
+.bi .file-row .danger,.bi .warning { color:#a64228; font-size:13px }
+.bi .warning { background:#fff3e9; border-radius:8px; padding:10px 13px; overflow-wrap:anywhere }
+.bi .audit { justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--edge); font-size:13px }
+.bi .audit small,.bi .missing small { display:block }
+.bi .audit>span { overflow-wrap:anywhere; min-width:0 }
+.bi .audit b { white-space:nowrap }
+.bi .field,.bi .section-label { display:flex; gap:7px; font-size:13px; color:#394954; font-weight:600; min-width:0 }
+.bi .field { flex-direction:column }
+.bi .section-label { align-items:center; margin-bottom:8px }
+.bi .section-label svg { color:var(--green) }
+.bi .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.bi input:not([type=checkbox]),.bi select,.bi textarea { min-width:0; background:white; color:#1e303c; border:1px solid #d3dce1; border-radius:8px; padding:9px 10px; font-size:13px; font-weight:400; outline:none }
+.bi :is(input,select,textarea):focus { border-color:var(--green); box-shadow:0 0 0 3px #e3f4ec }
+.bi input[type=checkbox] { height:16px; width:16px; accent-color:var(--green); flex-shrink:0 }
+.bi textarea { resize:vertical; font:13px/1.6 Consolas,monospace; background:#f7f9fa }
+.bi .prompt-row input { flex:1 }
+.bi .pills { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:9px; max-height:120px; overflow:auto }
+.bi .pills button { font-size:12px; border-radius:7px; color:var(--green); padding:5px 9px; background:var(--wash); overflow-wrap:anywhere }
+.bi .pills.fields button { color:#536471; background:#f0f3f6 }
+.bi .pills button:hover { background:#d7eee6 }
+.bi .value-list { max-height:225px; overflow:auto }
+.bi .value-list label,.bi .clean-options label { display:flex; gap:10px; align-items:center; font-size:13px; font-weight:500; cursor:pointer; padding:9px 4px; overflow-wrap:anywhere }
+.bi .value-list label:hover { background:#f5f8f8 }
+.bi .clean-options label { border-bottom:1px solid #ebeff1; padding:12px 0 }
+.bi .clean-options label:last-child { border-bottom:0; padding-bottom:0 }
+.bi .clean-options label>small,.bi .clean-options label select { margin-left:auto; flex-shrink:0 }
+.bi .summary-band { border-radius:12px; background:#f0f7f5; padding:15px 18px; justify-content:space-between; flex-wrap:wrap; color:#4b6b61; font-size:12px }
+.bi .summary-band b { display:block; font-size:21px; color:#176650; letter-spacing:-.035em }
+.bi .notice { position:fixed; bottom:25px; left:50%; translate:-50% 0; background:#173e35; color:white; padding:13px 18px; border-radius:10px; z-index:20; font-size:13px; box-shadow:0 8px 24px #192d2533; width:max-content; max-width:90vw }
+/* Data explorer */
+.bi .prep-layout { grid-template-columns:minmax(0,1.9fr) minmax(310px,1fr); align-items:start }
+.bi .prep-card>p { margin:6px 0 18px }
+.bi .quality { padding:17px; border-radius:10px; display:flex; align-items:center; gap:14px; background:var(--wash); color:var(--green); margin-bottom:8px }
+.bi .quality b { font-size:25px }
+.bi .profile-fields { margin:15px 0; max-height:255px; overflow:auto }
+.bi .profile-fields>div { padding:7px 4px 7px 0; justify-content:space-between; font-size:13px }
+.bi .profile-fields small { white-space:nowrap }
+.bi .explorer { overflow:hidden }
+.bi .table-tools,.bi .pager,.bi .formula-bar { padding:16px 20px; flex-wrap:wrap; border-bottom:1px solid var(--edge) }
+.bi .formula-bar { background:#f8fafb; font-size:13px }
+.bi .formula-bar code { overflow-wrap:anywhere }
+.bi .formula-bar button { color:var(--green); margin-left:auto }
+.bi .search-box { display:flex; align-items:center; position:relative; max-width:100% }
+.bi .search-box input { padding-left:36px; width:255px; max-width:100% }
+.bi .search-box svg { position:absolute; left:11px; color:#7f8c96 }
+.bi .table-tools .btn { margin-left:auto }
+.bi .table-wrap { overflow:auto; min-width:0 }
+.bi table { width:100%; border-collapse:separate; border-spacing:0; color:#40505d; text-align:left; font-size:13px }
+.bi th,.bi td { border-bottom:1px solid #edf0f2; max-width:310px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; padding:12px 17px }
+.bi th { font-weight:600; background:#f7f9fa; color:#65717e; position:sticky; top:0; z-index:1 }
+.bi th .lucide { width:14px; height:14px }
+.bi td.created,.bi th.created { color:#08745c; background:#edfaf4 }
+.bi tbody tr:hover { background:#f6faf8 }
+.bi .preview { border:1px solid var(--edge); border-radius:10px; max-height:205px }
+.bi .preview :is(td,th) { padding:7px 11px; font-size:12px; max-width:200px }
+.bi .grid-wrap { max-height:calc(100dvh - 365px); min-height:150px }
+.bi .pager { justify-content:flex-end; font-size:12px; border-bottom:none }
+.bi .pager select { margin-right:auto }
+.bi .pager .btn { min-height:32px; padding:0 7px }
+
+@media (max-width:1190px) {
+  .bi .frame { width:94% }
+  .bi .bar-inner { gap:34px }
+  .bi .charts { grid-template-columns:1.42fr 1fr }
+  .bi .charts.lower { grid-template-columns:1fr 1.42fr }
+  .bi .caption { font-size:11px; gap:4px }
+  .bi .spark { width:29%; bottom:33px }
+  .bi .segment-list button { font-size:12px; gap:6px }
+  .bi .distribution { gap:10px }
+  .bi .share-ring { flex-basis:43% }
+  .bi .leaders :is(td,th) { padding-inline:9px }
+}
+@media (max-width:990px) {
+  .bi .bar-inner { gap:24px }
+  .bi nav { gap:15px }
+  .bi nav button { font-size:13px; gap:6px }
+  .bi .bar-actions { gap:7px }
+  .bi .btn { font-size:12px; gap:6px; padding-inline:10px }
+  .bi .byline { font-size:12px; gap:5px!important }
+  .bi .tools { gap:6px }
+  .bi .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .bi .metric { padding:15px 19px }
+  .bi .metric-number { margin:7px 0 }
+  .bi .spark { width:34%; height:53px }
+  .bi .charts,.bi .charts.lower,.bi .prep-layout { grid-template-columns:1fr }
+  .bi .share-ring { max-width:220px; margin:0 }
+  .bi .distribution { justify-content:center; gap:7% }
+  .bi .segment-list { max-width:320px }
+  .bi .segment-list button { font-size:14px; gap:12px }
+  .bi .report-header { flex-wrap:wrap }
+}
+@media (max-width:840px) {
+  .bi .bar-inner { flex-wrap:wrap; height:auto; gap:8px 12px; padding-top:13px }
+  .bi .wordmark { font-size:21px }
+  .bi .wordmark svg { width:31px; height:31px; margin-right:6px }
+  .bi nav { order:3; width:100%; height:46px; gap:28px }
+  .bi .canvas { padding-top:22px }
+  .bi .report-header { gap:15px; margin-bottom:18px }
+}
+@media (max-width:600px) {
+  .bi { --gap:11px }
+  .bi .frame { width:calc(100% - 30px) }
+  .bi .bar-actions .formula-btn { font-size:0; gap:0; padding:0 11px }
+  .bi .bar-actions .formula-btn em { font-size:17px }
+  .bi .btn { padding-inline:9px; gap:5px; min-height:35px }
+  .bi nav { justify-content:space-between; gap:5px }
+  .bi nav button { font-size:12px; gap:5px }
+  .bi nav .lucide { width:15px }
+  .bi h1 { font-size:24px }
+  .bi h2 { font-size:16px }
+  .bi .report-name { width:100% }
+  .bi .report-name>div { gap:8px }
+  .bi .byline button { max-width:50% }
+  .bi .tools { width:100%; gap:6px }
+  .bi .tools .btn { padding-inline:8px; flex:auto; font-size:11.5px }
+  .bi .tools .lucide { width:15px; height:15px }
+  .bi .tools .date-button .lucide-chevron-down { display:none }
+  .bi .metric { padding:13px; border-radius:12px }
+  .bi .metric-top { font-size:12px; gap:7px }
+  .bi .tile { width:24px; height:24px; border-radius:7px }
+  .bi .tile .lucide { width:15px; height:15px }
+  .bi .metric-number { font-size:22px; margin:10px 0 5px }
+  .bi .metric:has(.spark) :is(.metric-number,.caption) { max-width:100% }
+  .bi .chart-actions { gap:6px }
+  .bi .chart-picker button { width:27px; height:28px }
+  .bi .trend-panel .panel-heading h2 { flex-basis:100% }
+  .bi .trend-panel .chart-actions { width:100% }
+  .bi .chart-actions .chart-picker { margin-left:0; order:-1; margin-right:auto }
+  .bi .chart-picker button:first-child::after { left:0 }
+  .bi .chart-picker button:last-child::after { right:0 }
+  .bi .panel-heading .choice:has([aria-label="Distribution field"],[aria-label="Ranking field"]) { font-size:14px; max-width:42% }
+  .bi .spark { position:static; width:100%; height:31px; order:4; margin-top:7px }
+  .bi .caption,.bi .caption b { font-size:10.5px }
+  .bi .chart-panel,.bi .prep-card { padding:16px }
+  .bi .viz { font-size:10px; height:200px; margin-left:-14px; margin-right:-6px }
+  .bi .legend-line { margin:7px 0 12px }
+  .bi .distribution { gap:10px; min-height:196px }
+  .bi .share-ring { max-width:none; flex-basis:42%; margin-left:-7px }
+  .bi .share-ring strong { font-size:17px }
+  .bi .share-ring span { font-size:10px }
+  .bi .segment-list { gap:2px }
+  .bi .segment-list button { font-size:11.5px; gap:6px }
+  .bi .segment-list i { width:8px; height:8px }
+  .bi .leaders .table-wrap { margin-inline:-16px }
+  .bi .report-bottom { flex-wrap:wrap; justify-content:space-between }
+  .bi .report-bottom>span { width:100% }
+  .bi .window-body { padding:17px }
+  .bi .window header { padding:10px 12px 10px 17px }
+  .bi .flow { gap:14px }
+  .bi .summary-band { padding:12px; font-size:11px; display:grid; grid-template-columns:1fr 1fr }
+  .bi .summary-band svg { display:none }
+  .bi .summary-band b { font-size:17px }
+  .bi .clean-options .missing { flex-wrap:wrap }
+  .bi .clean-options .missing select { width:100% }
+  .bi .actions { gap:8px }
+  .bi .prompt-row { gap:5px }
+  .bi .prompt-row .btn { min-height:39px }
+  .bi .pair { gap:8px }
+  .bi .pair input { max-width:100%; padding-inline:6px }
+  .bi .grid-wrap { max-height:55vh }
+  .bi .leaders :is(th,td):first-child { display:none }
+  .bi .leaders :is(th,td) { padding-inline:6px; font-size:11px }
+  .bi .leaders :is(th,td):nth-child(2) { padding-left:16px; max-width:120px }
+  .bi .leaders :is(th,td):last-child { padding-right:16px }
+  .bi .leaders td button { display:block; overflow:hidden; text-overflow:ellipsis; max-width:100% }
+  .bi .search-box,.bi .search-box input { width:100% }
+  .bi .table-tools,.bi .pager { padding:13px; gap:7px }
+}
+@media (max-width:390px) {
+  .bi .frame { width:calc(100% - 22px) }
+  .bi nav .lucide { display:none }
+  .bi .metric { padding:10px }
+  .bi .metric-number { font-size:19px }
+  .bi .caption { font-size:10px }
+  .bi .metric-top { font-size:11px; gap:4px }
+  .bi .tools .btn { padding-inline:6px; font-size:11px }
+  .bi .date-button .lucide { display:none }
+  .bi .chart-panel { padding:13px }
+  .bi .distribution { gap:5px }
+  .bi .segment-list button { font-size:11px }
+}
+@media print {
+  @page { size:landscape; margin:8mm }
+  .bi { background:#fff; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .bi .chart-picker,.bi .topbar,.bi .report-bottom,.bi .tools,.bi .notice,.bi .window,.bi .table-tools .btn,.bi .pager { display:none }
+  .bi .frame { width:100%; padding:0 }
+  .bi .metric { padding:10px 14px }
+  .bi .metrics { grid-template-columns:repeat(var(--cards),minmax(0,1fr)) }
+  .bi .chart-panel { padding:10px 16px }
+  .bi .charts { grid-template-columns:1.45fr 1fr }
+  .bi .charts.lower { grid-template-columns:1fr 1.45fr }
+  .bi .surface { break-inside:avoid; box-shadow:none }
+  .bi .viz { height:180px }
+  .bi .report-header,.bi .charts,.bi .metrics { margin-bottom:10px }
+  .bi .share-ring { max-width:175px }
+  .bi .distribution { min-height:185px }
+  .bi .leaders :is(th,td) { padding-block:6px }
+  .bi .bars { gap:4px }
+  .bi .grid-wrap { max-height:none; overflow:visible }
+}
+
+.bi .legend-line>span { min-width:0; max-width:65% }
+.bi .legend-line .choice { font-size:inherit; font-weight:inherit; letter-spacing:inherit; gap:4px; margin-left:-6px; padding:0 5px; max-width:95%; min-height:20px; border:0; background:transparent; box-shadow:none; color:inherit }
+.bi .legend-line .choice:hover { background:var(--wash) }
+.bi .legend-line .choice svg { color:#62717e }
+.bi .caption b.flat { background:#eff2f4; color:#52606c }
+.bi .grid-wrap { max-height:calc(100dvh - 400px) }
+@media (max-width:600px) { .bi .grid-wrap { max-height:50vh } }
+
+@media screen and (min-width:991px) {
+  .bi.presenting { --gap:clamp(10px,1.5vh,17px) }
+  .bi.presenting .canvas { padding-block:var(--gap) }
+  .bi.presenting .report-header { margin-bottom:var(--gap) }
+  .bi.presenting .metric { padding-block:clamp(9px,1.5vh,17px) }
+  .bi.presenting .metric-number { margin-block:5px }
+  .bi.presenting .chart-panel { padding-block:clamp(10px,1.7vh,18px) }
+  .bi.presenting .viz { height:clamp(150px,calc(100vh - 638px),32vh) }
+  .bi.presenting .legend-line { margin:4px 0 7px }
+  .bi.presenting .treemap { height:clamp(170px,calc(100vh - 620px),32vh) }
+  .bi.presenting .distribution { min-height:180px }
+  .bi.presenting .share-ring { max-width:min(22vh,230px) }
+  .bi.presenting .leaders :is(th,td) { padding-block:clamp(5px,.8vh,10px) }
+  .bi.presenting .bars { padding-top:14px; gap:clamp(3px,.75vh,10px) }
+  .bi.presenting .charts.lower { margin:0 }
+  .bi.presenting .leaders .table-wrap { margin-bottom:0; margin-top:9px }
+}
+
+/* Reveal final data directly. Never interpolate a KPI through invented values. */
+@keyframes bi-rise { from { opacity:0; transform:translateY(9px) } }
+@keyframes bi-fade { from { opacity:0 } }
+@keyframes bi-draw { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes bi-sweep { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+@keyframes bi-arc { from { stroke-dasharray:0 100 } }
+@keyframes bi-grow { from { transform:scaleX(0) } }
+@keyframes bi-columns { from { clip-path:inset(100% 0 0) } to { clip-path:inset(0) } }
+@keyframes bi-dialog { from { opacity:0; transform:translateY(12px) scale(.985) } }
+@media screen and (prefers-reduced-motion:no-preference) {
+  .bi { --ease:cubic-bezier(.22,.74,.22,1) }
+  .bi nav::after { transition:width .3s var(--ease),transform .32s var(--ease) }
+  .bi .btn,.bi .metric,.bi .chart-picker button { transition:translate .22s var(--ease),scale .2s var(--ease),background .18s,color .16s,box-shadow .22s,border-color .18s }
+  .bi :is(.btn,.metric,.chart-picker button):enabled:active { scale:.975 }
+  .bi .tile,.bi .contours,.bi .drop-zone .lucide,.bi .btn .lucide-upload { transition:transform .32s var(--ease) }
+  .bi .metric:hover .tile { transform:translateY(-1px) rotate(-6deg) }
+  .bi .metric:hover .contours { transform:translateX(5px) scale(1.05) }
+  .bi .drop-zone:is(:hover,.dragging) .lucide,.bi .btn:hover .lucide-upload { transform:translateY(-2px) }
+  .bi .report-header,.bi .metric,.bi .chart-panel,.bi .explorer,.bi .prep-card,.bi .active-filters,.bi .notice,.bi .metric-number { animation:bi-rise .34s var(--ease) backwards }
+  .bi .metric:nth-child(2) { animation-delay:35ms }
+  .bi .metric:nth-child(3) { animation-delay:70ms }
+  .bi .metric:nth-child(4) { animation-delay:105ms }
+  .bi .chart-panel { animation-delay:95ms }
+  .bi .charts.lower .chart-panel { animation-delay:135ms }
+  .bi .spark-stroke { stroke-dasharray:1; animation:bi-draw .72s var(--ease) .08s backwards }
+  .bi .spark :is(circle,path:first-of-type) { animation:bi-fade .36s ease .42s backwards }
+  .bi .viz :is(.recharts-area,.recharts-line) { animation:bi-sweep .62s var(--ease) backwards }
+  .bi .viz .recharts-bar { animation:bi-columns .42s var(--ease) backwards }
+  .bi .share-ring circle { animation:bi-arc .6s var(--ease) backwards; transition:stroke-width .18s,stroke-dashoffset .35s var(--ease),stroke-dasharray .35s var(--ease) }
+  .bi .treemap button,.bi .segment-list,.bi .bars,.bi .chart-picker button::after { animation:bi-fade .25s ease backwards }
+  .bi .track span { transform-origin:left; animation:bi-grow .55s var(--ease) backwards; transition:width .35s var(--ease),margin-left .35s var(--ease) }
+  .bi .track .negative { transform-origin:right }
+  .bi .window[open] { animation:bi-dialog .22s var(--ease) }
+  .bi .window::backdrop { animation:bi-fade .18s ease }
+  .bi tbody tr { transition:background .16s }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .bi .metric:hover { translate:0 -3px }
+  .bi .btn:enabled:hover { translate:0 -1px }
+}
+@media (prefers-reduced-motion:reduce),print {
+  .bi *,.bi *::before,.bi *::after { animation:none!important; transition:none!important }
+}

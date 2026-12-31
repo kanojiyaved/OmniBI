@@ -1,4 +1,5 @@
 import { Dataset } from '../../types';
+import { findMatchingColumn } from '../metrics/kpiRegistry';
 
 export type QueryIntentType = 
   | 'SUMMARY'
@@ -73,6 +74,10 @@ export function matchColumnForTerm(
     return normCol === normTerm || normCol === singular;
   });
   if (directMatch) return directMatch;
+  if (normTerm === 'sales' || normTerm === 'revenue') {
+    const revenue = findMatchingColumn(dataset, 'revenue');
+    if (revenue) return revenue;
+  }
 
   // 2. Check if normTerm matches any SemanticRole or role synonym
   const roleSynonyms: Record<string, string[]> = {

@@ -1,5 +1,11 @@
 import { AggregationType } from '../../types';
 
+export function numericValue(raw: unknown): number {
+  const text = typeof raw === 'string' ? raw.replace(/[$€£¥₹,%\s]/g, '') : raw;
+  const number = text === '' || text == null ? NaN : Number(text);
+  return Number.isFinite(number) ? number : NaN;
+}
+
 /**
  * Computes pure mathematical and statistical aggregations across tabular records.
  */
@@ -8,7 +14,7 @@ export const computeSum = (data: Record<string, any>[], column: string): number 
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      const clean = typeof val === 'number' ? val : Number(String(val).replace(/[$€£¥,%\s]/g, ''));
+      const clean = numericValue(val);
       if (!isNaN(clean)) {
         sum += clean;
       }
@@ -23,7 +29,7 @@ export const computeAverage = (data: Record<string, any>[], column: string): num
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      const clean = typeof val === 'number' ? val : Number(String(val).replace(/[$€£¥,%\s]/g, ''));
+      const clean = numericValue(val);
       if (!isNaN(clean)) {
         sum += clean;
         count++;
@@ -42,7 +48,8 @@ export const computeUniqueCount = (data: Record<string, any>[], column: string):
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      uniqueSet.add(String(val));
+      const key = String(val).trim();
+      if (key) uniqueSet.add(key);
     }
   }
   return uniqueSet.size;
@@ -53,7 +60,7 @@ export const computeMin = (data: Record<string, any>[], column: string): number 
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      const clean = typeof val === 'number' ? val : Number(String(val).replace(/[$€£¥,%\s]/g, ''));
+      const clean = numericValue(val);
       if (!isNaN(clean)) {
         if (min === null || clean < min) min = clean;
       }
@@ -67,7 +74,7 @@ export const computeMax = (data: Record<string, any>[], column: string): number 
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      const clean = typeof val === 'number' ? val : Number(String(val).replace(/[$€£¥,%\s]/g, ''));
+      const clean = numericValue(val);
       if (!isNaN(clean)) {
         if (max === null || clean > max) max = clean;
       }
@@ -84,7 +91,7 @@ export const computeMedian = (data: Record<string, any>[], column: string): numb
   for (const row of data) {
     const val = row[column];
     if (val !== null && val !== undefined && val !== '') {
-      const clean = typeof val === 'number' ? val : Number(String(val).replace(/[$€£¥,%\s]/g, ''));
+      const clean = numericValue(val);
       if (!isNaN(clean)) {
         values.push(clean);
       }
@@ -132,53 +139,44 @@ export const computePercentage = (
   return computeRatio(part, whole, 100);
 };
 
-/**
- * Computes period-over-period growth by splitting chronological records.
- */
-export const computeMoMGrowth = (
-  data: Record<string, any>[],
-  metricColumn: string,
-  dateColumn?: string
-): { currentPeriod: number; previousPeriod: number; growthPct: number; trend: 'up' | 'down' | 'neutral' } => {
-  if (data.length < 2) {
-    const current = computeSum(data, metricColumn);
-    return { currentPeriod: current, previousPeriod: current, growthPct: 0, trend: 'neutral' };
+// Use the date as written in the source, including for timestamps with a time zone.
+function calendarMonth(value: unknown): number | undefined {
+  const text = String(value ?? '').trim();
+  const iso = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T ]|$)/.exec(text);
+  if (iso) {
+    const year = Number(iso[1]), month = Number(iso[2]), day = Number(iso[3] ?? 1);
+    if (month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return;
+    return year * 12 + month - 1;
   }
+  if (!/\d{4}/.test(text) || /^\d+$/.test(text)) return;
+  const date = new Date(text);
+  if (!Number.isNaN(date.getTime())) return date.getFullYear() * 12 + date.getMonth();
+}
 
-  let sortedData = [...data];
+export function computeMoMGrowth(data: Record<string, any>[], metricColumn: string, dateColumn?: string) {
+  const totals = new Map<number, number>();
+  let latest = -Infinity;
   if (dateColumn) {
-    sortedData.sort((a, b) => {
-      const tA = Date.parse(String(a[dateColumn])) || 0;
-      const tB = Date.parse(String(b[dateColumn])) || 0;
-      return tA - tB;
-    });
+    for (const row of data) {
+      const month = calendarMonth(row[dateColumn]);
+      const value = numericValue(row[metricColumn]);
+      if (month === undefined || !Number.isFinite(value)) continue;
+      totals.set(month, (totals.get(month) ?? 0) + value);
+      latest = Math.max(latest, month);
+    }
   }
-
-  const mid = Math.floor(sortedData.length / 2);
-  const prevSlice = sortedData.slice(0, mid);
-  const currSlice = sortedData.slice(mid);
-
-  const prevSum = computeSum(prevSlice, metricColumn);
-  const currSum = computeSum(currSlice, metricColumn);
-
-  let growthPct = 0;
-  if (prevSum > 0) {
-    growthPct = Number((((currSum - prevSum) / prevSum) * 100).toFixed(1));
-  } else if (currSum > 0) {
-    growthPct = 100;
-  }
-
-  let trend: 'up' | 'down' | 'neutral' = 'neutral';
-  if (growthPct > 0.1) trend = 'up';
-  else if (growthPct < -0.1) trend = 'down';
-
+  const label = (month: number) => `${Math.floor(month / 12)}-${String(month % 12 + 1).padStart(2, '0')}`;
+  const previousPeriod = Number((totals.get(latest - 1) ?? 0).toFixed(2));
+  const currentPeriod = Number((totals.get(latest) ?? 0).toFixed(2));
+  const growthPct = previousPeriod === 0 ? null
+    : Number(((currentPeriod - previousPeriod) / Math.abs(previousPeriod) * 100).toFixed(1));
+  const trend: 'up' | 'down' | 'neutral' = !growthPct ? 'neutral' : growthPct > 0 ? 'up' : 'down';
   return {
-    currentPeriod: currSum,
-    previousPeriod: prevSum,
-    growthPct,
-    trend,
+    previousPeriod, currentPeriod, growthPct, trend,
+    previousMonth: totals.has(latest - 1) ? label(latest - 1) : undefined,
+    currentMonth: totals.size ? label(latest) : undefined,
   };
-};
+}
 
 /**
  * Computes sparkline trajectory values (5 to 10 points) across a metric time series.
@@ -221,7 +219,8 @@ export const computeSparkline = (
 export const executeAggregation = (
   data: Record<string, any>[],
   column: string,
-  aggregation: AggregationType
+  aggregation: AggregationType,
+  dateColumn?: string
 ): number => {
   switch (aggregation) {
     case 'sum':
@@ -239,7 +238,7 @@ export const executeAggregation = (
     case 'median':
       return computeMedian(data, column);
     case 'growth_mom':
-      return computeMoMGrowth(data, column).growthPct;
+      return computeMoMGrowth(data, column, dateColumn).growthPct ?? 0;
     default:
       return computeSum(data, column);
   }

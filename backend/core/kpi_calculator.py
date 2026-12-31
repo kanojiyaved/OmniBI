@@ -2,6 +2,8 @@
 OmniBI Backend - Dynamic KPI & Metric Engine with Pandas & NumPy.
 Computes domain-aware KPI registries with zero-division guards and provenance tracking.
 """
+import re
+
 import pandas as pd
 import numpy as np
 from typing import List, Dict, Any, Optional
@@ -13,6 +15,29 @@ def compute_safe_ratio(numerator: Optional[float], denominator: Optional[float],
     if denominator == 0:
         return 0.0
     return round(float((numerator / denominator) * multiplier), 2)
+
+
+def _date_column(df):
+    return next((col for col in df if re.search(r"(date|timestamp|period|created_at|_dt|^dt)$", col, re.I)), None)
+
+
+def _monthly_growth(df, values, date_col):
+    """Compare the latest calendar month with its immediate predecessor."""
+    if date_col not in df or values.empty:
+        return None
+    dates = df.loc[values.index, date_col].astype(str).str.strip()
+    # Preserve the calendar date of timestamps regardless of timezone.
+    dates = dates.str.replace(r"^(\d{4}-\d{2}-\d{2})[T ].*$", r"\1", regex=True)
+    dates = pd.to_datetime(dates, format="mixed", errors="coerce")
+    totals = values.groupby(dates.dt.to_period("M")).sum().round(2)
+    if totals.empty:
+        return None
+    latest = totals.index.max()
+    previous = totals.get(latest - 1, 0)
+    if not previous:
+        return None
+    return round(float((totals[latest] - previous) / abs(previous) * 100), 1)
+
 
 def calculate_kpis(
     records: List[Dict[str, Any]], 
@@ -36,7 +61,7 @@ def calculate_kpis(
     if primary_col and primary_col in df.columns:
         # Clean numeric series
         series = pd.to_numeric(
-            df[primary_col].astype(str).str.replace(r"[$€£¥,%\s]", "", regex=True),
+            df[primary_col].astype(str).str.replace(r"[$€£¥₹,%\s]", "", regex=True),
             errors='coerce'
         ).dropna()
 
@@ -44,16 +69,8 @@ def calculate_kpis(
             total_sum = round(float(series.sum()), 2)
             avg_val = round(float(series.mean()), 2)
 
-            # Period-over-period growth
-            growth_pct = 0.0
-            trend = "neutral"
-            if len(series) >= 2:
-                mid = len(series) // 2
-                prev_sum = float(series.iloc[:mid].sum())
-                curr_sum = float(series.iloc[mid:].sum())
-                if prev_sum > 0:
-                    growth_pct = round(((curr_sum - prev_sum) / prev_sum) * 100, 1)
-                    trend = "up" if growth_pct > 0 else "down"
+            growth_pct = _monthly_growth(df, series, date_col or _date_column(df))
+            trend = "neutral" if not growth_pct else "up" if growth_pct > 0 else "down"
 
             # Sparkline points (7 buckets)
             chunk_size = max(1, len(series) // 7)
@@ -116,14 +133,20 @@ def calculate_kpi_registry(
     # Helper to clean numeric
     def clean_num(col_name):
         return pd.to_numeric(
-            df[col_name].astype(str).str.replace(r"[$€£¥,%\s]", "", regex=True),
+            df[col_name].astype(str).str.replace(r"[$€£¥₹,%\s]", "", regex=True),
             errors='coerce'
         ).dropna()
 
     rev_col = find_col("revenue", "net_sales", "sales", "income", "deal_value", "amount")
     profit_col = find_col("profit", "net_profit", "net_income", "ebitda")
     cust_col = find_col("customer", "client", "buyer", "user_id")
-    order_col = find_col("order_id", "order_no", "txn_id")
+    order_col = next((c for c in df if re.sub(r"[^a-z0-9]", "", c.lower()) in {
+        "orderid", "orderno", "ordernum", "ordernumber", "transactionid", "txnid", "dealid"
+    }), None)
+    order_ids = df[order_col].dropna().astype(str).str.strip() if order_col else None
+    if order_ids is not None:
+        order_ids = order_ids[order_ids.ne("")]
+    cnt = int(order_ids.nunique()) if order_ids is not None else len(df)
     impressions_col = find_col("impressions", "views")
     clicks_col = find_col("clicks")
     conv_col = find_col("conversions", "leads")
@@ -131,7 +154,7 @@ def calculate_kpi_registry(
     salary_col = find_col("salary", "pay", "compensation")
     dept_col = find_col("department", "dept", "team")
     turnover_col = find_col("turnover", "attrition")
-    date_col = find_col("date", "dt", "timestamp", "period")
+    date_col = _date_column(df)
 
     # 1. SALES METRICS
     if rev_col:
@@ -150,37 +173,32 @@ def calculate_kpi_registry(
         })
 
         # Average Order Value
-        cnt = len(df)
-        aov = compute_safe_ratio(rev_sum, cnt)
+        order_revenue = round(float(s[s.index.isin(order_ids.index)].sum()), 2) if order_col else rev_sum
         metrics.append({
             "metric_id": "sales_aov",
             "metric_name": "Average Order Value",
-            "formula": "SUM(revenue) / COUNT(orders)",
-            "required_columns": [rev_col],
+            "formula": "SUM(revenue WHERE orders IS NOT BLANK) / COUNT(DISTINCT orders)" if order_col else "SUM(revenue) / COUNT(records)",
+            "required_columns": [rev_col, order_col] if order_col else [rev_col],
             "aggregation_method": "RATIO",
-            "calculated_value": aov,
-            "data_provenance": f"Revenue ({rev_sum}) / Order Count ({cnt})",
-            "confidence": 0.92,
-            "availability_status": "available"
+            "calculated_value": compute_safe_ratio(order_revenue, cnt) if cnt else None,
+            "data_provenance": f"Order revenue ({order_revenue}) / Order Count ({cnt})" if cnt else "No valid order IDs",
+            "confidence": 0.92 if cnt else 0.0,
+            "availability_status": "available" if cnt else "insufficient_data"
         })
 
-        # Revenue Growth
-        if len(s) >= 2:
-            mid = len(s) // 2
-            prev_sum = float(s.iloc[:mid].sum())
-            curr_sum = float(s.iloc[mid:].sum())
-            growth = compute_safe_ratio(curr_sum - prev_sum, prev_sum, 100.0) if prev_sum > 0 else 0.0
-            metrics.append({
-                "metric_id": "sales_growth",
-                "metric_name": "Revenue Growth",
-                "formula": "((Current - Previous) / Previous) * 100",
-                "required_columns": [rev_col],
-                "aggregation_method": "GROWTH",
-                "calculated_value": growth,
-                "data_provenance": f"Period-over-period growth of '{rev_col}'",
-                "confidence": 0.90,
-                "availability_status": "available"
-            })
+        growth = _monthly_growth(df, s, date_col)
+        metrics.append({
+            "metric_id": "sales_growth",
+            "metric_name": "Revenue Growth",
+            "formula": "((Current - Previous) / ABS(Previous)) * 100",
+            "required_columns": [rev_col, date_col or "date"],
+            "aggregation_method": "GROWTH",
+            "calculated_value": growth,
+            "data_provenance": (f"Calendar month growth of '{rev_col}' by '{date_col}'"
+                                if growth is not None else "Requires consecutive months and a nonzero previous total"),
+            "confidence": 0.90 if growth is not None else 0.0,
+            "availability_status": "available" if growth is not None else "insufficient_data"
+        })
     else:
         metrics.append({
             "metric_id": "sales_revenue",
@@ -198,11 +216,11 @@ def calculate_kpi_registry(
     metrics.append({
         "metric_id": "sales_orders",
         "metric_name": "Orders",
-        "formula": "COUNT(records)",
+        "formula": "COUNT(DISTINCT orders)" if order_col else "COUNT(records)",
         "required_columns": [order_col] if order_col else [],
-        "aggregation_method": "COUNT",
-        "calculated_value": len(df),
-        "data_provenance": f"Total transaction count ({len(df)} rows)",
+        "aggregation_method": "DISTINCT_COUNT" if order_col else "COUNT",
+        "calculated_value": cnt,
+        "data_provenance": f"Distinct nonblank values of {order_col}" if order_col else "No order ID. Each row counts as an order.",
         "confidence": 0.95,
         "availability_status": "available"
     })

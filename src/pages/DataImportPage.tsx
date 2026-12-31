@@ -1,8 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { parseMultipleFiles } from '../core/parser/universalParser';
-import { parseCSVContent } from '../core/parser/csvParser';
-import { profileEntireDataset } from '../core/profiler/profilePipeline';
+import { parseMultipleFiles, parseUploadedFile, UniversalParseOutput } from '../core/parser/universalParser';
+import { createDataset, createSampleDataset } from '../core/parser/createDataset';
 import { SAMPLE_DATASETS } from '../data/sampleDatasets';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -20,10 +19,11 @@ import { Dataset } from '../types';
 
 export interface DataImportPageProps {
   onOpenUploadModal?: () => void;
+  onDatasetLoaded?: () => void;
   onLoadSample?: (sampleId: string) => void;
 }
 
-export const DataImportPage: React.FC<DataImportPageProps> = () => {
+export const DataImportPage: React.FC<DataImportPageProps> = ({ onDatasetLoaded }) => {
   const { 
     datasets, 
     activeDatasetId, 
@@ -42,7 +42,15 @@ export const DataImportPage: React.FC<DataImportPageProps> = () => {
   const [previewDataset, setPreviewDataset] = useState<Dataset | null>(null);
   const [replacingDatasetId, setReplacingDatasetId] = useState<string | null>(null);
 
+  const [pending, setPending] = useState<{ file: File; parsed: UniversalParseOutput; sheet?: string }[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    const input = fileInputRef.current;
+    const cancel = () => setReplacingDatasetId(null);
+    input?.addEventListener('cancel', cancel);
+    return () => input?.removeEventListener('cancel', cancel);
+  }, []);
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -63,107 +71,65 @@ export const DataImportPage: React.FC<DataImportPageProps> = () => {
     }
   };
 
+  const commitDatasets = (batch: Dataset[]) => {
+    for (const dataset of batch) {
+      if (replacingDatasetId && dataset.id === replacingDatasetId) replaceDataset(replacingDatasetId, dataset);
+      else addDataset(dataset);
+      const { error } = useAppStore.getState();
+      if (error) throw new Error(error);
+    }
+    setSuccessNotification(`Imported ${batch.length} dataset(s).`);
+    setPending([]);
+    setReplacingDatasetId(null);
+    onDatasetLoaded?.();
+  };
+
   const handleFiles = async (files: File[]) => {
     setErrorNotification(null);
     setSuccessNotification(null);
     setUploadProgress(20);
-
     try {
-      const timer = setInterval(() => {
-        setUploadProgress((p) => Math.min(p + 25, 90));
-      }, 100);
-
-      const parsedResults = await parseMultipleFiles(files);
-      clearInterval(timer);
-      setUploadProgress(100);
-
-      parsedResults.forEach((parsed) => {
-        if (parsed.parseResult.data.length === 0) {
-          throw new Error(`File "${parsed.fileName}" contains no data rows or is empty.`);
-        }
-
-        const newId = replacingDatasetId || `ds-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-        const { profiles, quality } = profileEntireDataset(parsed.parseResult.data, parsed.parseResult.columns);
-
-        const datasetObj: Dataset = {
-          id: newId,
-          name: parsed.fileName.replace(/\.[^/.]+$/, ''),
-          fileName: parsed.fileName,
-          fileFormat: parsed.fileFormat,
-          fileSize: parsed.fileSize,
-          uploadedAt: new Date().toISOString(),
-          rowCount: parsed.parseResult.rowCount,
-          columnCount: parsed.parseResult.columnCount,
-          columns: parsed.parseResult.columns,
-          data: parsed.parseResult.data,
-          rawRows: [...parsed.parseResult.data],
-          cleaningHistory: [],
-          availableSheets: parsed.sheetNames,
-          activeSheet: parsed.activeSheet,
-          processingStatus: 'ready',
-          profiles,
-          quality,
-          detectedDomain: {
-            domain: 'general',
-            confidence: 0.9,
-            reasoning: ['File parsed without errors'],
-            domainLabel: 'Enterprise Tabular',
-          },
-          semanticMappings: {},
-        };
-
-        if (replacingDatasetId) {
-          replaceDataset(replacingDatasetId, datasetObj);
-          setSuccessNotification(`Dataset "${datasetObj.name}" successfully replaced.`);
-          setReplacingDatasetId(null);
-        } else {
-          addDataset(datasetObj);
-          setSuccessNotification(`Mounted ${parsedResults.length} dataset(s) successfully.`);
-        }
-      });
-    } catch (err: any) {
-      setErrorNotification(err?.message || 'Failed to ingest file.');
+      if (replacingDatasetId && files.length !== 1) throw new Error('Choose one replacement file.');
+      const results = await parseMultipleFiles(files);
+      if (results.some(result => result.sheetNames.length > 1)) {
+        setPending(results.map((parsed, i) => ({ file: files[i], parsed, sheet: parsed.activeSheet })));
+        return;
+      }
+      commitDatasets(results.map(parsed => createDataset(parsed, replacingDatasetId ?? undefined)));
+    } catch (err) {
+      setErrorNotification(err instanceof Error ? err.message : 'Failed to import file.');
+      setReplacingDatasetId(null);
     } finally {
-      setTimeout(() => setUploadProgress(0), 1000);
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
+  const confirmSheets = async () => {
+    setUploadProgress(60);
+    setErrorNotification(null);
+    try {
+      const batch: Dataset[] = [];
+      for (const { file, parsed, sheet } of pending) {
+        const result = parsed.activeSheet === sheet ? parsed : await parseUploadedFile(file, sheet);
+        batch.push(createDataset(result, replacingDatasetId ?? undefined));
+      }
+      commitDatasets(batch);
+    } catch (err) {
+      setErrorNotification(err instanceof Error ? err.message : 'Failed to load worksheet.');
+    } finally {
+      setUploadProgress(0);
+    }
+  };
+
   const handleLoadSample = (sampleId: string) => {
-    const sample = SAMPLE_DATASETS.find((s) => s.id === sampleId) || SAMPLE_DATASETS[0];
-    const parsed = parseCSVContent(sample.csvContent);
-
-    const { profiles, quality } = profileEntireDataset(parsed.data, parsed.columns);
-
-    const datasetObj: Dataset = {
-      id: `ds-sample-${Date.now()}`,
-      name: sample.name,
-      fileName: `${sample.domain}-metrics.csv`,
-      fileFormat: 'csv',
-      fileSize: sample.csvContent.length,
-      uploadedAt: new Date().toISOString(),
-      rowCount: parsed.data.length,
-      columnCount: parsed.columns.length,
-      columns: parsed.columns,
-      data: parsed.data,
-      rawRows: [...parsed.data],
-      cleaningHistory: [],
-      availableSheets: ['Sheet1'],
-      activeSheet: 'Sheet1',
-      processingStatus: 'ready',
-      profiles,
-      quality,
-      detectedDomain: {
-        domain: sample.domain,
-        confidence: 0.95,
-        reasoning: ['Pre-verified enterprise benchmark'],
-        domainLabel: sample.domain.toUpperCase(),
-      },
-      semanticMappings: {},
-    };
-
-    addDataset(datasetObj);
-    setSuccessNotification(`Mounted benchmark dataset: "${sample.name}".`);
+    const sample = SAMPLE_DATASETS.find(s => s.id === sampleId);
+    if (!sample) return;
+    try {
+      commitDatasets([createSampleDataset(sample)]);
+    } catch (err) {
+      setErrorNotification(err instanceof Error ? err.message : 'Failed to load sample.');
+    }
   };
 
   const startReplacement = (datasetId: string) => {
@@ -179,6 +145,26 @@ export const DataImportPage: React.FC<DataImportPageProps> = () => {
           Universal support for CSV, XLSX, and XLS with multi-file queueing, sheet selection, and isolation management.
         </p>
       </div>
+
+      <Modal isOpen={pending.length > 0} title="Select worksheets" onClose={() => {
+        setPending([]);
+        setReplacingDatasetId(null);
+      }}>
+        <div className="space-y-4">
+          {pending.map(({ parsed, sheet }, i) => parsed.sheetNames.length > 1 && (
+            <label key={i} className="block text-sm font-semibold">
+              {parsed.fileName}
+              <select className="mt-2 block w-full rounded-lg border p-2" value={sheet}
+                onChange={e => setPending(pending.map((item, j) =>
+                  i === j ? { ...item, sheet: e.target.value } : item))}>
+                {parsed.sheetNames.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+          ))}
+          {errorNotification && <p role="alert" className="text-sm text-rose-700">{errorNotification}</p>}
+          <Button onClick={confirmSheets} isLoading={uploadProgress > 0}>Import selected sheets</Button>
+        </div>
+      </Modal>
 
       {/* Notifications */}
       {errorNotification && (
@@ -222,7 +208,7 @@ export const DataImportPage: React.FC<DataImportPageProps> = () => {
           ref={fileInputRef}
           type="file"
           accept=".csv,.tsv,.xlsx,.xls"
-          multiple
+          multiple={!replacingDatasetId}
           className="hidden"
           onChange={(e) => {
             if (e.target.files && e.target.files.length > 0) {

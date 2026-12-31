@@ -1,3 +1,4 @@
+import { numericValue } from '../metrics/metricEngine';
 import { ChartSpecification } from '../../types';
 
 export interface ProcessedChartData {
@@ -25,8 +26,8 @@ export const processChartData = (
     const secondaryY = yAxisColumns[1] || '';
 
     for (const row of rawData.slice(0, 150)) {
-      const xVal = Number(String(row[xAxisColumn]).replace(/[$€£¥,%\s]/g, ''));
-      const yVal = Number(String(row[primaryY || secondaryY]).replace(/[$€£¥,%\s]/g, ''));
+      const xVal = numericValue(row[xAxisColumn]);
+      const yVal = numericValue(row[primaryY || secondaryY]);
 
       if (!isNaN(xVal) && !isNaN(yVal)) {
         points.push({
@@ -49,7 +50,7 @@ export const processChartData = (
       const groupKey = rawX !== null && rawX !== undefined && rawX !== '' ? String(rawX).trim() : 'Unknown';
 
       if (!multiGroups[groupKey]) {
-        multiGroups[groupKey] = {};
+        multiGroups[groupKey] = Object.create(null);
         for (const yCol of yAxisColumns) {
           multiGroups[groupKey][yCol] = { sum: 0, count: 0 };
         }
@@ -58,7 +59,7 @@ export const processChartData = (
       for (const yCol of yAxisColumns) {
         const yVal = row[yCol];
         if (yVal !== null && yVal !== undefined && yVal !== '') {
-          const cleanY = typeof yVal === 'number' ? yVal : Number(String(yVal).replace(/[$€£¥,%\s]/g, ''));
+          const cleanY = numericValue(yVal);
           if (!isNaN(cleanY)) {
             multiGroups[groupKey][yCol].sum += cleanY;
             multiGroups[groupKey][yCol].count++;
@@ -88,7 +89,7 @@ export const processChartData = (
   }
 
   // 3. Single Metric Group-By Aggregation (Area, Line, Bar, Horizontal Bar, Donut)
-  const groups: Record<string, { sum: number; count: number; rawKey: string }> = {};
+  const groups: Record<string, { sum: number; count: number; rawKey: string }> = Object.create(null);
 
   for (const row of rawData) {
     const rawX = row[xAxisColumn];
@@ -98,23 +99,23 @@ export const processChartData = (
       groups[groupKey] = { sum: 0, count: 0, rawKey: groupKey };
     }
 
+    if (aggregation === 'count') {
+      groups[groupKey].count++;
+      continue;
+    }
     const yVal = row[primaryY];
     if (yVal !== null && yVal !== undefined && yVal !== '') {
-      const cleanY = typeof yVal === 'number' ? yVal : Number(String(yVal).replace(/[$€£¥,%\s]/g, ''));
+      const cleanY = numericValue(yVal);
       if (!isNaN(cleanY)) {
         groups[groupKey].sum += cleanY;
         groups[groupKey].count++;
       }
-    } else {
-      // If no primary Y or null, count rows
-      groups[groupKey].sum += 1;
-      groups[groupKey].count++;
     }
   }
 
   // Build rows
   let aggregatedRows = Object.entries(groups).map(([groupKey, stats]) => {
-    const computedVal = aggregation === 'avg' && stats.count > 0 
+    const computedVal = aggregation === 'count' ? stats.count : aggregation === 'avg' && stats.count > 0
       ? Number((stats.sum / stats.count).toFixed(2)) 
       : Number(stats.sum.toFixed(2));
 

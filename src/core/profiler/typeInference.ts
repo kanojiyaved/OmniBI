@@ -26,7 +26,7 @@ export const inferColumnType = (columnName: string, values: any[]): DataType => 
   if (isBoolean && stringValues.length > 0) return 'boolean';
 
   // 2. Check Currency
-  const currencyPattern = /^[$€£¥]\s*[-+]?[0-9,]+(\.[0-9]+)?$|^[-+]?[0-9,]+(\.[0-9]+)?\s*[$€£¥]$/;
+  const currencyPattern = /^[$€£¥₹]\s*[-+]?[0-9,]+(\.[0-9]+)?$|^[-+]?[0-9,]+(\.[0-9]+)?\s*[$€£¥₹]$/;
   const currencyCount = stringValues.filter((v) => currencyPattern.test(v)).length;
   if (currencyCount / stringValues.length >= 0.7) return 'currency';
 
@@ -37,7 +37,7 @@ export const inferColumnType = (columnName: string, values: any[]): DataType => 
 
   // 4. Check Numeric
   const numericCount = stringValues.filter((v) => {
-    const clean = v.replace(/[$,%]/g, '').trim();
+    const clean = v.replace(/[$€£¥₹,%]/g, '').trim();
     return clean !== '' && !isNaN(Number(clean));
   }).length;
   if (numericCount / stringValues.length >= 0.8) {

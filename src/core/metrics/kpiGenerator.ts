@@ -87,7 +87,7 @@ export const generateDynamicKPIs = (
   // Fallback: If no primary metric identified, find any numeric column
   if (primaryMetricCols.length === 0) {
     for (const col of columns) {
-      if (['numeric', 'currency'].includes(profiles[col]?.inferredType)) {
+      if (!entityIdCols.includes(col) && ['numeric', 'currency'].includes(profiles[col]?.inferredType)) {
         primaryMetricCols.push(col);
         break;
       }
@@ -128,8 +128,8 @@ export const generateDynamicKPIs = (
       aggregation: 'sum',
       format,
       value: sumVal,
-      previousValue: growth.previousPeriod,
-      changePercentage: growth.growthPct,
+      previousValue: growth.growthPct === null ? undefined : growth.previousPeriod,
+      changePercentage: growth.growthPct ?? undefined,
       trend: growth.trend,
       isPositiveGood: isPositiveMetric(mainCol),
       sparklineData: sparkline,
@@ -177,8 +177,8 @@ export const generateDynamicKPIs = (
   }
 
   // 4. Secondary Metric (e.g. Total Units, Discount, Quantity)
-  if (secondaryMetricCols.length > 0) {
-    const secCol = secondaryMetricCols[0];
+  if (secondaryMetricCols.some(col => !primaryMetricCols.includes(col))) {
+    const secCol = secondaryMetricCols.find(col => !primaryMetricCols.includes(col))!;
     const sumSec = computeSum(data, secCol);
     const format = inferFormat(secCol);
     const growth = computeMoMGrowth(data, secCol, timestampCol);
@@ -192,8 +192,8 @@ export const generateDynamicKPIs = (
       aggregation: 'sum',
       format,
       value: sumSec,
-      previousValue: growth.previousPeriod,
-      changePercentage: growth.growthPct,
+      previousValue: growth.growthPct === null ? undefined : growth.previousPeriod,
+      changePercentage: growth.growthPct ?? undefined,
       trend: growth.trend,
       isPositiveGood: isPositiveMetric(secCol),
       sparklineData: sparkline,
@@ -214,5 +214,8 @@ export const generateDynamicKPIs = (
     category: 'Activity Throughput',
   });
 
-  return kpis.slice(0, 6);
+  const domainKPIs = registryKPIsToDefinitions(registry.activeKPIs);
+  return [...domainKPIs, ...kpis.filter(kpi => !domainKPIs.some(existing =>
+    existing.columnName === kpi.columnName && existing.aggregation === kpi.aggregation
+  ))].slice(0, 6);
 };

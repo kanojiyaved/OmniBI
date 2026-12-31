@@ -2,7 +2,7 @@ import { ColumnProfile, BusinessDomain, ColumnSemanticMapping } from '../../type
 import { DOMAIN_ONTOLOGIES } from './domainOntology';
 
 const normalize = (str: string): string =>
-  str.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').trim();
+  str.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').trim();
 
 /**
  * Intelligent semantic mapper that infers semantic meaning, role, and confidence
@@ -51,7 +51,7 @@ export const inferColumnSemanticRole = (
   // 2. CUSTOMER & ENTITY IDENTIFIERS
   // e.g. Customer, Client, Buyer, Customer_Name, Cust_Name, User_Id, Account_No
   // =========================================================================
-  const isCustomerEntity = /(?:^|_)(customer|client|buyer|customer_name|cust_name|client_name|buyer_name|account_name)(?:_|$)/i.test(norm);
+  const isCustomerEntity = /^(customer|client|buyer|cust|account)(?:_name|_nm|_id|_no)?$/i.test(norm);
   const isGenericId = /(?:^|_)(id|uuid|guid|code|sku|key|number|ref|token|acc_no|deal_id|emp_id|order_no)(?:_|$)/i.test(norm);
   const isHighUniqueness = totalCount > 5 && uniqueRatio >= 0.85;
 

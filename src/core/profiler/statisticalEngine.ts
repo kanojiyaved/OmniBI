@@ -66,7 +66,7 @@ export const calculateColumnProfile = (
   if (inferredType === 'numeric' || inferredType === 'currency' || inferredType === 'percentage') {
     const numbers = nonNullValues
       .map((v) => {
-        const clean = String(v).replace(/[$,%]/g, '').trim();
+        const clean = String(v).replace(/[$€£¥₹,%]/g, '').trim();
         return Number(clean);
       })
       .filter((n) => !isNaN(n))

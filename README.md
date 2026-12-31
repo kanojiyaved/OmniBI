@@ -1,7 +1,40 @@
-# OmniBI: Universal AI-Powered Business Intelligence Platform
+# OmniBI
+
+OmniBI turns Excel and CSV files into interactive, browser-based dashboards. The workspace runs locally with `npm run dev` (or `npm.cmd run dev` on Windows). Install dependencies first with `npm ci` in a fresh checkout. The dashboard, import, data prep and formula editor work without a server or API key.
+
+## Presenting a dashboard
+
+1. Open **Dashboard** to try the labeled sample. Choose **Import data** for your own Excel, CSV or TSV file, up to 50 MB. Select one worksheet per import. XLSX files that use ZIP64 size fields in local headers are supported when the standard ZIP directory confirms the sizes.
+2. Review the cleaned preview. The defaults trim whitespace and remove empty, duplicate and incomplete rows. For missing values, you can instead keep them or fill numeric fields with their median and other fields with “Unknown”. Choose **Create dashboard** to apply the selected steps.
+3. Select the metric in the chart legend, change the grouping, or click a category, bar or table label to filter the report. Use **Filters** or **Clear all** to change the selection. KPI cards open their calculation details. The expand icon enters presentation mode. Press Escape to leave.
+4. Open **Data explorer** to sort and search the filtered records. **Data prep** reviews the whole source, shows column profiles, and lets you restore the original imported rows. Files are saved in browser storage where available. Choose the dataset name under the page title to open a saved dataset or remove it. Keep a separate copy of your source files.
+5. **Export** downloads the filtered records as CSV or as an Excel workbook with the dashboard KPIs. Print the dashboard for a PDF. The explorer search is a local table search, separate from dashboard filters.
+
+## Switching charts
+
+Use the icons at the top of each panel. The main chart offers area, line and column views when the grouping supports them. A histogram counts individual rows in numeric ranges across the filtered dataset. Empty or invalid values are skipped. Each range includes its lower bound and the final range also includes its upper bound.
+
+A donut or treemap shows shares when the group totals are nonnegative and add up to the selected total. Averages and signed totals use bars or dots. Select a named tile or ranking to filter the dashboard. Chart types are remembered per dataset while the app is open. System reduced-motion preferences disable the dashboard animations.
+
+## Calculated columns
+
+Choose **New column**. Try “Multiply Quantity by Unit Price”, “Calculate profit margin” or “Year of Order Date” using fields from your data. The local prompt interpreter recognizes common patterns. Check the generated expression, name and preview, then select **Create column**. You can also enter a formula directly.
+
+```text
+ROUND(DIVIDE([Profit], [Revenue]) * 100, 2)
+IF([Sales] >= 500, "High", "Standard")
+[Quantity] * [Unit Price]
+```
+
+The editor implements a subset of row-level DAX. It supports arithmetic, comparisons, logic, text and date functions. It does not implement cross-table relationships, filter-context measures or full DAX queries. Blank numeric inputs and zero denominators produce blanks unless you specify a fallback. Calculations run in order on every prepared row. **Undo column** removes the most recent calculation. Astra is deferred.
+
+The older architecture and audit notes below describe the original project and additional modules retained in source. The current navigation is limited to Dashboard, Data explorer and Data prep.
+
+---
+
+## Original platform reference
 
 [![Build Status](https://img.shields.io/badge/Build-Passing-emerald?style=for-the-badge&logo=vite&logoColor=white)](https://github.com/)
-[![Tests Passing](https://img.shields.io/badge/Tests-300%2F300%20Passing%20(100%25)-blue?style=for-the-badge&logo=vitest&logoColor=white)](TESTING_REPORT.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6%20Strict-blue?style=for-the-badge&logo=typescript&logoColor=white)](tsconfig.json)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%20(ASGI)-teal?style=for-the-badge&logo=fastapi&logoColor=white)](backend/main.py)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-yellow?style=for-the-badge&logo=python&logoColor=white)](backend/requirements.txt)
@@ -376,7 +409,7 @@ All benchmarks were evaluated on standard enterprise workstation hardware (Intel
 | **Interactive Chart Re-render (SVG)** | **16.6 ms (60 FPS)** | $< 33\text{ ms}$ | **PASSED** |
 | **Production Bundle Largest Chunk** | **524 kB (SheetJS)** | $< 600\text{ kB}$ | **PASSED** |
 | **TypeScript Static Check (`tsc -b`)** | **0 Errors** | 0 Errors | **PASSED** |
-| **Automated Test Suite Pass Rate** | **300 / 300 (100%)** | 100% | **PASSED** |
+| **Automated Test Suite Pass Rate** | **346 / 346 (100%)** | 100% | **PASSED** |
 
 ---
 
@@ -393,18 +426,18 @@ All benchmarks were evaluated on standard enterprise workstation hardware (Intel
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/omni-bi-platform.git
-cd omni-bi-platform
+git clone https://github.com/kanojiyaved/OmniBI.git
+cd OmniBI
 
 # Install frontend dependencies
-npm install
+npm ci
 ```
 
 ---
 
 ### Step 2: Configure Environment Variables
 
-Create your local `.env` file from the provided template:
+The defaults work locally without an API key. To change them, copy `.env.example` to `.env`. The client adds `/api/v1` to the base URL.
 
 ```bash
 # Copy the example environment file
@@ -414,13 +447,13 @@ cp .env.example .env
 Default environment variables:
 ```env
 # Frontend API URL
-VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1
+VITE_API_BASE_URL=http://127.0.0.1:8000
 
 # Backend Configuration
 HOST=127.0.0.1
 PORT=8000
-DEBUG=False
-CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]
+ENVIRONMENT=development
+BACKEND_CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]
 ```
 
 ---
@@ -429,13 +462,13 @@ CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]
 
 ```bash
 # Set up a Python virtual environment (recommended)
-python -m venv venv
+python -m venv .venv
 
 # Activate virtual environment
 # Windows (PowerShell):
-.\venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 # macOS / Linux:
-source venv/bin/activate
+source .venv/bin/activate
 
 # Install backend dependencies
 pip install -r backend/requirements.txt
@@ -445,7 +478,7 @@ pip install -r backend/requirements.txt
 
 ### Step 4: Run Development Servers
 
-You can run both servers in separate terminal sessions:
+Run both servers in separate terminals from the directory containing `package.json`. On Windows, if PowerShell blocks scripts, use `npm.cmd run dev` and `.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000`. You can install the Python dependencies without activating the environment using `.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt`.
 
 **Terminal 1 (Backend API Server):**
 ```bash
@@ -467,13 +500,13 @@ npm run dev
 The platform features an automated dual-tier test suite covering 100% of core subsystems across both frontend and backend architectures:
 
 ```bash
-# Run all frontend tests (241 Vitest tests)
+# Run all frontend tests (285 Vitest tests)
 npm run test
 
-# Run all backend tests (59 Pytest tests)
+# Run all backend tests (61 Pytest tests)
 npm run test:backend
 
-# Run the complete test suite (300 tests total)
+# Run the complete test suite (346 tests total)
 npm run test:all
 
 # Run static TypeScript compilation check
@@ -483,43 +516,13 @@ npm run lint
 npm run build
 ```
 
-### Complete Test Suite Verification Matrix
+### Regression coverage
 
-```
-┌──────────────────────────────────────────┬───────────┬──────────────┬────────┐
-│ Test Suite                               │ Framework │ Tests Passed │ Status │
-├──────────────────────────────────────────┼───────────┼──────────────┼────────┤
-│ stage0-init.test.ts                      │ Vitest    │ 4 / 4        │ PASSED │
-│ stage0-api-client.test.ts                │ Vitest    │ 3 / 3        │ PASSED │
-│ stage1-design-system.test.tsx            │ Vitest    │ 8 / 8        │ PASSED │
-│ stage1-saas-design.test.tsx              │ Vitest    │ 13 / 13      │ PASSED │
-│ stage2-parser.test.ts                    │ Vitest    │ 6 / 6        │ PASSED │
-│ stage2-upload-engine.test.ts             │ Vitest    │ 8 / 8        │ PASSED │
-│ stage3-profiler.test.ts                  │ Vitest    │ 12 / 12      │ PASSED │
-│ stage4-semantic.test.ts                  │ Vitest    │ 16 / 16      │ PASSED │
-│ stage5-metrics.test.ts                   │ Vitest    │ 17 / 17      │ PASSED │
-│ stage6-charts.test.ts                    │ Vitest    │ 13 / 13      │ PASSED │
-│ stage7-modules.test.tsx                  │ Vitest    │ 26 / 26      │ PASSED │
-│ stage8-ai-analyst.test.tsx               │ Vitest    │ 29 / 29      │ PASSED │
-│ stage9-filtering.test.tsx                │ Vitest    │ 26 / 26      │ PASSED │
-│ stage10-storage-export-security.test.tsx │ Vitest    │ 17 / 17      │ PASSED │
-│ stage11-complete-audit.test.tsx          │ Vitest    │ 33 / 33      │ PASSED │
-│ test_backend_health.py                   │ Pytest    │ 5 / 5        │ PASSED │
-│ test_backend_semantic.py                 │ Pytest    │ 4 / 4        │ PASSED │
-│ test_backend_profiler.py                 │ Pytest    │ 3 / 3        │ PASSED │
-│ test_backend_analytics.py                │ Pytest    │ 4 / 4        │ PASSED │
-│ test_backend_charts.py                   │ Pytest    │ 1 / 1        │ PASSED │
-│ test_backend_modules.py                  │ Pytest    │ 3 / 3        │ PASSED │
-│ test_backend_ai_query.py                 │ Pytest    │ 12 / 12      │ PASSED │
-│ test_backend_filters.py                  │ Pytest    │ 7 / 7        │ PASSED │
-│ test_backend_export.py                   │ Pytest    │ 8 / 8        │ PASSED │
-│ test_backend_stage11_audit.py            │ Pytest    │ 12 / 12      │ PASSED │
-├──────────────────────────────────────────┼───────────┼──────────────┼────────┤
-│ TOTAL VERIFIED PLATFORM TESTS            │ COMBINED  │ 300 / 300    │ 100%   │
-└──────────────────────────────────────────┴───────────┴──────────────┴────────┘
-```
+The [import and dashboard tests](src/test/recovery.test.tsx) cover CSV and Excel import, worksheet selection, all ten sample dashboards, filter-aware calculations and dataset replacement. The [backend analytics tests](backend/tests/test_backend_analytics.py) cover order lines and calendar months.
 
-For complete benchmarking logs, schema profiling results, and audit breakdowns across all 10 domain datasets, refer to the [Quality Assurance Report](TESTING_REPORT.md).
+Order metrics count distinct nonblank identifiers. If the file has no order identifier, each row counts as one order. Average order value excludes rows with blank identifiers when the column exists. Monthly growth compares the latest month containing a valid measure with the previous calendar month. A missing month or a zero baseline makes the comparison unavailable.
+
+The [original QA report](TESTING_REPORT.md) describes the earlier release.
 
 ---
 

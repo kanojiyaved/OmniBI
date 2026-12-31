@@ -8,7 +8,7 @@ const formatTitle = (col: string): string =>
 
 /**
  * Automatically inspects dataset semantic roles, cardinality, and data types to
- * recommend an optimal suite of 3 to 5 executive business charts.
+ * recommend charts supported by the available measures and dimensions.
  */
 export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[] => {
   const columns = dataset.columns;
@@ -22,31 +22,20 @@ export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[
   const categoryCols: string[] = [];
   let timestampCol: string | undefined;
   let statusCol: string | undefined;
-  let geoCol: string | undefined;
 
   for (const col of columns) {
     const role = mappings[col]?.role || profiles[col]?.semanticRole;
     if (role === 'primary_metric') primaryMetricCols.push(col);
     else if (role === 'secondary_metric') secondaryMetricCols.push(col);
-    else if (role === 'category' || role === 'dimension') categoryCols.push(col);
+    else if (role === 'category' || role === 'dimension' || role === 'geo') categoryCols.push(col);
     else if (role === 'timestamp' && !timestampCol) timestampCol = col;
     else if (role === 'status' && !statusCol) statusCol = col;
-    else if (role === 'geo' && !geoCol) geoCol = col;
   }
 
-  // Fallbacks if roles not explicitly assigned
-  if (primaryMetricCols.length === 0) {
+  if (!primaryMetricCols.length && !secondaryMetricCols.length) {
     for (const col of columns) {
-      if (['numeric', 'currency'].includes(profiles[col]?.inferredType)) {
+      if (!mappings[col] && !profiles[col]?.semanticRole && ['numeric', 'currency'].includes(profiles[col]?.inferredType)) {
         primaryMetricCols.push(col);
-      }
-    }
-  }
-
-  if (categoryCols.length === 0) {
-    for (const col of columns) {
-      if (profiles[col]?.inferredType === 'categorical' || profiles[col]?.inferredType === 'text') {
-        categoryCols.push(col);
       }
     }
   }
@@ -91,8 +80,8 @@ export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[
   }
 
   // 3. Category + Revenue = Bar chart
-  if (categoryCols.length > 0 && primaryY) {
-    const mainCat = categoryCols[0];
+  for (const mainCat of categoryCols.filter(col => profiles[col]?.distinctCount !== 1).slice(0, 4)) {
+    if (!primaryY) break;
     charts.push({
       id: `chart-cat-${mainCat}-${primaryY}`,
       title: `${formatTitle(primaryY)} by ${formatTitle(mainCat)}`,
@@ -116,7 +105,7 @@ export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[
       subtitle: `Distribution share across ${formatTitle(statusCol)} states`,
       chartType: 'donut',
       xAxisColumn: statusCol,
-      yAxisColumns: [primaryY || 'count'],
+      yAxisColumns: ['count'],
       aggregation: 'count',
       colorScheme: ['#10b981', '#f59e0b', '#ec4899', '#6366f1', '#64748b'],
       showLegend: true,
@@ -130,7 +119,7 @@ export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[
     const metricA = primaryMetricCols[0];
     const metricB = primaryMetricCols[1] || secondaryMetricCols[0];
 
-    if (metricA !== metricB && charts.length < 4) {
+    if (metricA !== metricB) {
       charts.push({
         id: `chart-scatter-${metricA}-${metricB}`,
         title: `${formatTitle(metricA)} vs. ${formatTitle(metricB)} Correlation`,
@@ -146,19 +135,22 @@ export const recommendChartsForDataset = (dataset: Dataset): ChartSpecification[
     }
   }
 
-  // Fallback: If no charts were generated, generate a simple bar chart of first column
-  if (charts.length === 0 && columns.length >= 2) {
-    charts.push({
-      id: 'chart-fallback-bar',
-      title: `${formatTitle(columns[1])} Distribution by ${formatTitle(columns[0])}`,
-      chartType: 'bar',
-      xAxisColumn: columns[0],
-      yAxisColumns: [columns[1]],
-      aggregation: 'sum',
-      colorScheme: ['#7c3aed'],
-      importance: 'primary',
-    });
+  // Never sum identifiers, dates or labels when there is no numeric measure.
+  if (!charts.length) {
+    const dimension = categoryCols[0] ?? timestampCol;
+    if (dimension) {
+      charts.push({
+        id: `chart-count-${dimension}`,
+        title: `Records by ${formatTitle(dimension)}`,
+        chartType: 'bar',
+        xAxisColumn: dimension,
+        yAxisColumns: ['count'],
+        aggregation: 'count',
+        colorScheme: ['#7c3aed'],
+        importance: 'primary',
+      });
+    }
   }
 
-  return charts.slice(0, 4);
+  return charts;
 };

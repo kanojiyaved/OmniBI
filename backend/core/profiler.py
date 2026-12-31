@@ -16,7 +16,7 @@ def infer_column_type(series: pd.Series) -> str:
 
     # Check for Currency (starts with $, €, £, ¥ or ends with currency symbol)
     sample_str = non_null.astype(str).iloc[:50]
-    if sample_str.str.contains(r'^\s*[\$€£¥]|[\$€£¥]\s*$', regex=True).mean() > 0.6:
+    if sample_str.str.contains(r'^\s*[\$€£¥₹]|[\$€£¥₹]\s*$', regex=True).mean() > 0.6:
         return 'currency'
 
     # Check for Percentage
@@ -24,7 +24,7 @@ def infer_column_type(series: pd.Series) -> str:
         return 'percentage'
 
     # Check for Numeric
-    clean_num = non_null.astype(str).str.replace(r'[\$,%]', '', regex=True).str.strip()
+    clean_num = non_null.astype(str).str.replace(r'[\$€£¥₹,%]', '', regex=True).str.strip()
     numeric_count = pd.to_numeric(clean_num, errors='coerce').notna().sum()
     if numeric_count / len(non_null) > 0.8:
         # Check if ID
@@ -33,7 +33,7 @@ def infer_column_type(series: pd.Series) -> str:
         return 'numeric'
 
     # Check for Date
-    date_count = pd.to_datetime(non_null.astype(str), errors='coerce').notna().sum()
+    date_count = pd.to_datetime(non_null.astype(str), format='mixed', errors='coerce').notna().sum()
     if date_count / len(non_null) > 0.8:
         return 'date'
 
@@ -93,7 +93,7 @@ def profile_dataframe(df: pd.DataFrame) -> Dict[str, Any]:
         # Numeric Statistics
         if inferred_type in ['numeric', 'currency', 'percentage']:
             clean_s = pd.to_numeric(
-                series.astype(str).str.replace(r'[\$,%]', '', regex=True).str.strip(), 
+                series.astype(str).str.replace(r'[\$€£¥₹,%]', '', regex=True).str.strip(),
                 errors='coerce'
             ).dropna()
 

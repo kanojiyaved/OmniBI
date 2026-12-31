@@ -1,141 +1,152 @@
-import React, { useState } from 'react';
+import { useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, Database, Download, Filter, Fullscreen, LayoutDashboard, Plus, SlidersHorizontal, Table2, Upload, WandSparkles, X } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
-import { CollapsibleSidebar } from './components/layout/CollapsibleSidebar';
-import { TopNavbar } from './components/layout/TopNavbar';
-import { StatusBar } from './components/layout/StatusBar';
-import { UploadModal } from './components/upload/UploadModal';
-import { AiChatDrawer } from './components/chat/AiChatDrawer';
+import { Dataset } from './types';
+import { retailDemo } from './data/retailDemo';
+import { applyGlobalFilters, isFilterActive } from './core/filters/filterEngine';
+import { original, prepare } from './core/model/prepare';
+import { count, inspect, monthLabel } from './workspace/analytics';
+import type { Charts } from './workspace/ChartPicker';
+import { Dashboard } from './workspace/Dashboard';
+import { Explorer, Importer, NewColumn, Preparation } from './workspace/DataTools';
+import { DatasetList, Details, Dialog, ExportPanel, Filters } from './workspace/Controls';
+import './workspace/workspace.css';
 
-// Pages
-import { OverviewPage } from './pages/OverviewPage';
-import { DataImportPage } from './pages/DataImportPage';
-import { DataExplorerPage } from './pages/DataExplorerPage';
-import { DealManagementPage } from './pages/DealManagementPage';
-import { CampaignManagementPage } from './pages/CampaignManagementPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SalesPipelinePage } from './pages/SalesPipelinePage';
-import { CalendarPage } from './pages/CalendarPage';
-import { ContactsPage } from './pages/ContactsPage';
-import { GoalsPage } from './pages/GoalsPage';
-import { AiAnalystPage } from './pages/AiAnalystPage';
-import { SettingsPage } from './pages/SettingsPage';
-
-import { SAMPLE_DATASETS } from './data/sampleDatasets';
-import { parseCSVContent } from './core/parser/csvParser';
-
-export const App: React.FC = () => {
-  const { addDataset, setChatOpen } = useAppStore();
-
-  const [currentPath, setCurrentPath] = useState<string>('/');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
-
-  const handleLoadSample = (sampleId: string) => {
-    const sample = SAMPLE_DATASETS.find((s) => s.id === sampleId) || SAMPLE_DATASETS[0];
-    const parsed = parseCSVContent(sample.csvContent);
-
-    addDataset({
-      id: `ds-${Date.now()}`,
-      name: sample.name,
-      fileName: `${sample.domain}-metrics.csv`,
-      fileFormat: 'csv',
-      fileSize: sample.csvContent.length,
-      uploadedAt: new Date().toISOString(),
-      rowCount: parsed.data.length,
-      columnCount: parsed.columns.length,
-      columns: parsed.columns,
-      data: parsed.data,
-      availableSheets: ['Sheet1'],
-      activeSheet: 'Sheet1',
-      processingStatus: 'ready',
-      profiles: {},
-      quality: {
-        overallScore: 94,
-        totalRows: parsed.data.length,
-        totalColumns: parsed.columns.length,
-        duplicateRowsCount: 0,
-        missingCellsCount: 0,
-        missingDataPercentage: 0,
-        anomaliesDetected: [],
-      },
-      detectedDomain: {
-        domain: sample.domain as any,
-        confidence: 0.95,
-        reasoning: ['Benchmark sample dataset initialized'],
-        domainLabel: sample.domain.toUpperCase(),
-      },
-      semanticMappings: {},
-    });
-
-    setCurrentPath('/explorer');
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex antialiased font-sans overflow-x-hidden selection:bg-purple-500/20 selection:text-purple-900">
-      {/* Collapsible Sidebar */}
-      <CollapsibleSidebar
-        currentPath={currentPath}
-        onNavigate={(path) => setCurrentPath(path)}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Navbar */}
-        <TopNavbar
-          currentPath={currentPath}
-          onNavigate={(path) => setCurrentPath(path)}
-          onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
-          onOpenAiAnalyst={() => setChatOpen(true)}
-        />
-
-        {/* Dynamic Route Viewport */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="max-w-7xl mx-auto w-full">
-            {currentPath === '/' && (
-              <OverviewPage
-                onOpenImport={() => setIsUploadModalOpen(true)}
-                onOpenAi={() => setCurrentPath('/ai-analyst')}
-              />
-            )}
-            {currentPath === '/import' && (
-              <DataImportPage
-                onOpenUploadModal={() => setIsUploadModalOpen(true)}
-                onLoadSample={handleLoadSample}
-              />
-            )}
-            {currentPath === '/explorer' && <DataExplorerPage />}
-            {currentPath === '/deals' && <DealManagementPage />}
-            {currentPath === '/campaigns' && <CampaignManagementPage />}
-            {currentPath === '/reports' && <ReportsPage />}
-            {currentPath === '/pipeline' && <SalesPipelinePage />}
-            {currentPath === '/calendar' && <CalendarPage />}
-            {currentPath === '/contacts' && <ContactsPage />}
-            {currentPath === '/goals' && <GoalsPage />}
-            {currentPath === '/ai-analyst' && <AiAnalystPage />}
-            {currentPath === '/settings' && <SettingsPage />}
-          </div>
-        </main>
-
-        {/* Global Status Bar */}
-        <StatusBar />
-      </div>
-
-      {/* Universal Upload Engine Modal */}
-      <UploadModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        onDatasetLoaded={() => setCurrentPath('/explorer')}
-      />
-
-      {/* Global AI Copilot Slide-out Drawer */}
-      <AiChatDrawer onNavigateToFullPage={() => setCurrentPath('/ai-analyst')} />
-    </div>
-  );
+const panels = {
+  import:'Import data', datasets:'Your datasets', filters:'Filter data', dates:'Date range',
+  column:'New calculated column', export:'Export', details:'KPI details',
 };
+const views = [
+  {key:'dashboard',name:'Dashboard',icon:LayoutDashboard},
+  {key:'explorer',name:'Data explorer',icon:Table2},
+  {key:'prep',name:'Data prep',icon:WandSparkles},
+] as const;
+type View = typeof views[number]['key'];
 
+export function App() {
+  const store = useAppStore();
+  const sample = useMemo(retailDemo,[]);
+  const ds = store.datasets.find(d=>d.id===store.activeDatasetId) ?? sample;
+  const [view,setView] = useState<View>('dashboard');
+  const [modal,open] = useState<keyof typeof panels | null>(null);
+  const [focus,setFocus] = useState(0);
+  const [present,setPresent] = useState(false);
+  const [chartTypes,setChartTypes] = useState<Record<string,Charts>>({});
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    const bar = nav.current;
+    const activeTab = bar?.querySelector<HTMLElement>('[aria-current]');
+    if (!bar || !activeTab) return;
+    const position = () => {
+      bar.style.setProperty('--tab-x',activeTab.offsetLeft+'px');
+      bar.style.setProperty('--tab-width',activeTab.offsetWidth+'px');
+    }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(bar);
+    observer.observe(activeTab);
+    return ()=>observer.disconnect();
+  },[view,present]);
+  const [version,setVersion] = useState(0);
+  const [notice,setNotice]=useState('');
+  const model = useMemo(()=>inspect(ds),[ds]);
+  const filters = store.filters;
+  const rows = useMemo(()=>applyGlobalFilters(ds.data,filters,ds),[ds,filters]);
+  const dateRange = filters.dateRange;
+  const first = dateRange.start || model.days[0];
+  const last = dateRange.end || model.days[model.days.length-1];
+  const title = view==='dashboard' ? ds.id===sample.id?'Sales overview':ds.name : view==='explorer'?'Data explorer':'Data preparation';
+  const active = isFilterActive(filters);
+  const close=()=>open(null);
+  function go(next:View) {setNotice('');setView(next); close(); document.documentElement.scrollTop=0;}
+  function save(next:Dataset, destination:View) {
+    if(store.datasets.some(d=>d.id===next.id)) store.replaceDataset(next.id,next);
+    else store.addDataset(next);
+    const error = useAppStore.getState().error;
+    if(error) throw Error(error);
+    const newest = next.formulas?.[next.formulas.length-1];
+    const selected = destination==='explorer' && newest ? inspect(next).measures.findIndex(m=>m.column===newest.name) : 0;
+    setFocus(Math.max(0,selected)); setVersion(n=>n+1); go(destination);
+    const removed=(next.rawRows?.length ?? next.rowCount)-next.rowCount;
+    setNotice(destination==='explorer' ? 'Calculated columns updated' :
+      `${count(next.rowCount)} rows ready${removed?' · '+count(removed)+' removed':''}`);
+  }
+  useEffect(()=>{
+    if(!notice) return;
+    const timer=setTimeout(()=>setNotice(''),4000);
+    return ()=>clearTimeout(timer);
+  },[notice]);
+  useEffect(()=>{
+    function escape(e:KeyboardEvent) { if(e.key==='Escape' && !modal) setPresent(false); }
+    window.addEventListener('keydown',escape);
+    return ()=>window.removeEventListener('keydown',escape);
+  },[modal]);
+  const dateText = first && last ? dateRange.start || dateRange.end ? `${first} – ${last}` :
+    first.slice(0,7)===last.slice(0,7) ? monthLabel(first.slice(0,7)) :
+    monthLabel(first.slice(0,7), first.slice(0,4)===last.slice(0,4))+' – '+monthLabel(last.slice(0,7)) : 'All dates';
+  return <div className={'bi'+(present?' presenting':'')}>
+    {!present && <header className="topbar"><div className="frame bar-inner">
+      <button className="wordmark" aria-label="OmniBI home" onClick={()=>go('dashboard')}>
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#087b62"/>
+          <path d="M8 25V17L13 14V25Z" fill="#a5efd2"/><path d="M15.5 25V13L20.5 10V25Z" fill="#d7f9e9"/><path d="M23 25V9L28 6V25Z" fill="white"/>
+        </svg>Omni<span>BI</span>
+      </button>
+      <nav ref={nav}>{views.map(({key,name,icon:Icon})=>
+        <button key={key} aria-current={view===key?'page':undefined} onClick={()=>go(key)}><Icon/>{name}</button>)}</nav>
+      <div className="bar-actions">
+         {view==='dashboard' && <button className="btn formula-btn" aria-label="New column" title="New calculated column" onClick={()=>open('column')}><em aria-hidden="true">ƒx</em>New column</button>}
+        <button className="btn primary" onClick={()=>open('import')}><Upload/>Import data</button>
+      </div>
+    </div></header>}
+    <main className="frame canvas">
+      <div className="report-header">
+        <div className="report-name"><div><h1>{title}</h1>{ds.sample && <span className="sample">Sample data</span>}</div>
+          <div className="byline"><button title="Switch datasets" onClick={()=>open('datasets')}><Database/><span className="truncate">{ds.name}</span><ChevronDown/></button>
+            <span className="separator">·</span>{count(view==='prep'?ds.rowCount:rows.length)}{active && view!=='prep'?' of '+count(ds.rowCount):''} rows
+            <span className="separator">·</span>{ds.columnCount} columns
+          </div>
+        </div>
+        <div className="tools">
+          {present ? <button className="btn" onClick={()=>setPresent(false)}><ArrowLeft/>Exit presentation</button> : view!=='prep' ? <>
+            {model.date && <button className="btn date-button" onClick={()=>open('dates')}><CalendarDays/>{dateText}<ChevronDown/></button>}
+            <button className={'btn'+(active?' chosen':'')} onClick={()=>open('filters')}><SlidersHorizontal/>Filters</button>
+            <button className="btn" onClick={()=>open('export')}><Download/>Export</button>
+            {view==='dashboard' && <button className="btn" title="Presentation mode" aria-label="Presentation mode" onClick={()=>setPresent(true)}><Fullscreen/></button>}
+          </> : <button className="btn" onClick={()=>go('explorer')}><Table2/>Explore data <ArrowRight/></button>}
+        </div>
+      </div>
+      {active && view!=='prep' && <div className="active-filters"><Filter/>
+        {Object.entries(filters.categoricalFilters).map(([col,values])=><button key={col} onClick={()=>store.setCategoricalFilter(col,[])}>{col} · {values.join(', ') || 'Blank'}<X/></button>)}
+        {(dateRange.start || dateRange.end) && <button onClick={()=>store.setDateRangeFilter(null,null)}>{dateText}<X/></button>}
+        <button onClick={store.resetFilters}>Clear all</button></div>}
+      {view==='dashboard' && (rows.length ? <Dashboard key={ds.id+version} rows={rows} model={model} focus={focus} setFocus={setFocus}
+        charts={chartTypes[ds.id] ?? {}} updateCharts={next=>setChartTypes(prev=>({...prev,[ds.id]:{...prev[ds.id],...next}}))}
+        onDetails={()=>open('details')} onFilter={(c,v)=>store.setCategoricalFilter(c,filters.categoricalFilters[c]?.includes(v)?[]:[v])}
+        explore={()=>go('explorer')}/> : <section className="surface empty"><Filter/><h2>No matching rows</h2><button className="btn" onClick={store.resetFilters}>Clear filters</button></section>)}
+      {view==='explorer' && <Explorer key={ds.id+version} ds={ds} rows={rows} model={model} add={()=>open('column')}
+        undo={()=>save(prepare(ds,ds.cleaningPlan??original,ds.formulas?.slice(0,-1)),'explorer')}/>}
+      {view==='prep' && <div className="prep-layout">
+        <section className="surface prep-card"><h2>Clean your data</h2><p className="muted">Review all source rows before updating your dashboard.</p>
+          <Preparation key={ds.id} ds={ds} save={d=>save(d,'dashboard')}/></section>
+        <aside className="surface prep-card">
+          <h2>Current data profile</h2><p className="muted">Across all {count(ds.rowCount)} rows</p>
+          <div className="quality"><b>{ds.quality.overallScore}<small>/100</small></b><span>Quality score</span></div>
+          <div className="audit"><span>Missing cells</span><b>{count(ds.quality.missingCellsCount)}</b></div>
+          <div className="audit"><span>Duplicate rows</span><b>{count(ds.quality.duplicateRowsCount)}</b></div>
+          <div className="audit"><span>Potential outliers</span><b>{count(Object.values(ds.profiles).reduce((n,p)=>n+(p.outlierCount??0),0))}</b></div>
+          <div className="profile-fields">{ds.columns.map(c=><div key={c}><span className="truncate" title={c}>{c}</span><small>{ds.profiles[c]?.inferredType} · {ds.profiles[c]?.nullCount} missing</small></div>)}</div>
+          <button className="btn" onClick={()=>open('column')}><Plus/>New column</button>
+        </aside></div>}
+    </main>
+    {notice && <button className="notice" role="status" onClick={()=>setNotice('')}>{notice}<X/></button>}
+    {modal && <Dialog title={panels[modal]} close={close} wide={modal==='import'||modal==='column'}>
+      {modal==='import' && <Importer save={d=>save(d,'dashboard')}/>}
+      {modal==='column' && <NewColumn ds={ds} model={model} save={d=>save(d,'explorer')}/>}
+      {modal==='datasets' && <DatasetList ds={ds} sample={sample} done={()=>{setFocus(0);go('dashboard');}} importData={()=>open('import')}/>}
+      {modal==='details' && <Details rows={rows} model={model} choose={i=>{setFocus(i);close();}}/>}
+      {(modal==='dates'||modal==='filters') && <Filters ds={ds} model={model} datesOnly={modal==='dates'} done={f=>{store.updateFilter(()=>f);close();}}/>}
+      {modal==='export' && <ExportPanel ds={ds} model={model} rows={rows} close={close}/>}
+    </Dialog>}
+  </div>;
+}
 export default App;

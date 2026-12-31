@@ -1,3 +1,5 @@
+import { computeAverage, computeMoMGrowth, computeSum, computeUniqueCount, numericValue } from '../metrics/metricEngine';
+import { buildDynamicKPIRegistry, findMatchingColumn } from '../metrics/kpiRegistry';
 import { Dataset, ChartSpecification } from '../../types';
 import { parseQueryIntent, matchColumnForTerm } from './queryIntentParser';
 import { formatCurrency, formatPercentage } from '../../utils/formatters';
@@ -91,6 +93,14 @@ function formatValue(value: number, columnName: string, dataset: Dataset): strin
  * Executes a natural language query deterministically against the active dataset.
  */
 export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | null): ExecutionResult {
+  if (dataset?.data?.length === 0) {
+    return {
+      answerText: 'No rows match the current filters. Clear or adjust the filters to analyze this dataset.',
+      queryType: 'EMPTY',
+      metricsHighlighted: [{ label: 'Matching records', value: '0' }],
+      nextQuestions: [],
+    };
+  }
   // 1. Guard: No dataset loaded
   if (!dataset || !dataset.data || dataset.data.length === 0) {
     return {
@@ -112,13 +122,29 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
   const profiles = dataset.profiles || {};
   const queryLower = query.toLowerCase();
 
-  const numericCols = columns.filter((c) => profiles[c]?.inferredType === 'numeric');
+  const numericCols = columns.filter(c => ['numeric', 'currency', 'percentage'].includes(profiles[c]?.inferredType));
   const categoricalCols = columns.filter(
     (c) => profiles[c]?.inferredType === 'categorical' || profiles[c]?.inferredType === 'text'
   );
-  const dateCols = columns.filter((c) => profiles[c]?.inferredType === 'date');
-  const primaryNum = numericCols[0] || columns[0];
+  const dateCols = columns.filter(c => profiles[c]?.inferredType === 'date' || dataset.semanticMappings?.[c]?.role === 'timestamp');
+  const primaryNum = findMatchingColumn(dataset, 'revenue')
+    ?? numericCols.find(c => dataset.semanticMappings?.[c]?.role === 'primary_metric')
+    ?? numericCols[0] ?? columns[0];
   const primaryCat = categoricalCols[0] || columns[1] || columns[0];
+
+  if (['AGGREGATION', 'AMBIGUOUS'].includes(parsed.intentType)) {
+    const orderMetric = /\b(average order value|avg order value|aov)\b/i.test(query) ? 'sales_aov'
+      : /\b(how many|total|number of|count(?: of)?) (?:distinct |unique )?orders\b/i.test(query) ? 'sales_orders' : null;
+    if (orderMetric && (findMatchingColumn(dataset, 'orders') || dataset.detectedDomain?.domain === 'sales' || dataset.detectedDomain?.domain === 'ecommerce')) {
+      const result = buildDynamicKPIRegistry(dataset).metrics.find(m => m.metricId === orderMetric)!;
+      return {
+        answerText: `**${result.metricName}**: ${result.formattedValue}. ${result.dataProvenance}`,
+        queryType: 'AGGREGATION',
+        metricsHighlighted: [{ label: result.metricName, value: result.formattedValue }],
+        nextQuestions: ['Generate an executive summary'],
+      };
+    }
+  }
 
   // 2. HELP intent
   if (parsed.intentType === 'HELP') {
@@ -204,15 +230,15 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
 
   // 5. EXECUTIVE SUMMARY
   if (parsed.intentType === 'EXECUTIVE_SUMMARY') {
-    const totalVal = rows.reduce((acc, r) => acc + (Number(r[primaryNum]) || 0), 0);
-    const meanVal = rows.length > 0 ? totalVal / rows.length : 0;
-    const qualityScore = dataset.quality?.overallScore || 95;
+    const totalVal = computeSum(rows, primaryNum);
+    const meanVal = computeAverage(rows, primaryNum);
+    const qualityScore = dataset.quality?.overallScore ?? 0;
 
     // Leading segment
-    const groupSums: Record<string, number> = {};
+    const groupSums: Record<string, number> = Object.create(null);
     rows.forEach((r) => {
       const g = String(r[primaryCat] ?? 'Unknown');
-      groupSums[g] = (groupSums[g] || 0) + (Number(r[primaryNum]) || 0);
+      groupSums[g] = (groupSums[g] || 0) + (numericValue(r[primaryNum]) || 0);
     });
     const sorted = Object.entries(groupSums).sort((a, b) => b[1] - a[1]);
     const leader = sorted[0] || ['None', 0];
@@ -224,7 +250,7 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     }));
 
     return {
-      answerText: `**Executive Summary for ${dataset.name}:**\n• Total cumulative volume of **${primaryNum}** reached **${formatValue(totalVal, primaryNum, dataset)}** across **${rows.length.toLocaleString()} transactions** (avg **${formatValue(meanVal, primaryNum, dataset)}** per record).\n• **${leader[0]}** is the dominant ${primaryCat}, generating **${formatValue(leader[1], primaryNum, dataset)}** (**${leaderShare}%** of aggregate volume).\n• Data Hygiene rating is **${qualityScore}%** with ${dataset.quality?.missingCellsCount || 0} missing cells detected across ${columns.length} tracked attributes.`,
+      answerText: `**Executive Summary for ${dataset.name}:**\n• Total cumulative volume of **${primaryNum}** reached **${formatValue(totalVal, primaryNum, dataset)}** across **${rows.length.toLocaleString()} transactions** (avg **${formatValue(meanVal, primaryNum, dataset)}** per record).\n• **${leader[0]}** is the dominant ${primaryCat}, generating **${formatValue(leader[1], primaryNum, dataset)}** (**${leaderShare}%** of aggregate volume).\n• Full dataset health is **${qualityScore}%** with ${dataset.quality?.missingCellsCount || 0} missing cells detected across ${columns.length} tracked attributes.`,
       queryType: 'EXECUTIVE_SUMMARY',
       metricsHighlighted: [
         { label: `Total ${primaryNum}`, value: formatValue(totalVal, primaryNum, dataset) },
@@ -263,11 +289,11 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
 
   // 6. BUSINESS RISKS ANALYSIS
   if (parsed.intentType === 'BUSINESS_RISKS') {
-    const totalVal = rows.reduce((acc, r) => acc + (Number(r[primaryNum]) || 0), 0);
-    const groupSums: Record<string, number> = {};
+    const totalVal = computeSum(rows, primaryNum);
+    const groupSums: Record<string, number> = Object.create(null);
     rows.forEach((r) => {
       const g = String(r[primaryCat] ?? 'Unknown');
-      groupSums[g] = (groupSums[g] || 0) + (Number(r[primaryNum]) || 0);
+      groupSums[g] = (groupSums[g] || 0) + (numericValue(r[primaryNum]) || 0);
     });
     const sorted = Object.entries(groupSums).sort((a, b) => b[1] - a[1]);
     const leader = sorted[0] || ['None', 0];
@@ -324,7 +350,7 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
 
   // 7. ANOMALY & UNUSUAL PATTERNS
   if (parsed.intentType === 'ANOMALY_PATTERNS') {
-    const numVals = rows.map((r) => Number(r[primaryNum]) || 0).sort((a, b) => a - b);
+    const numVals = rows.map((r) => numericValue(r[primaryNum]) || 0).sort((a, b) => a - b);
     const n = numVals.length;
     const q1 = numVals[Math.floor(n * 0.25)] || 0;
     const q3 = numVals[Math.floor(n * 0.75)] || 0;
@@ -334,7 +360,7 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
 
     const outliers: { rowIdx: number; entity: string; val: number }[] = [];
     rows.forEach((r, idx) => {
-      const v = Number(r[primaryNum]);
+      const v = numericValue(r[primaryNum]);
       if (!isNaN(v) && (v < lowerBound || v > upperBound)) {
         outliers.push({
           rowIdx: idx + 1,
@@ -402,7 +428,7 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
       const rawDate = r[dateCol];
       if (rawDate) {
         const key = String(rawDate).substring(0, 10);
-        timeAgg[key] = (timeAgg[key] || 0) + (Number(r[primaryNum]) || 0);
+        timeAgg[key] = (timeAgg[key] || 0) + (numericValue(r[primaryNum]) || 0);
       }
     });
 
@@ -468,26 +494,18 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     }
 
     const dateCol = dateCols[0];
-    const monthAgg: Record<string, number> = {};
-    rows.forEach((r) => {
-      const d = String(r[dateCol]).substring(0, 7); // YYYY-MM
-      monthAgg[d] = (monthAgg[d] || 0) + (Number(r[primaryNum]) || 0);
-    });
-
-    const sortedMonths = Object.entries(monthAgg).sort((a, b) => a[0].localeCompare(b[0]));
-    if (sortedMonths.length < 2) {
+    const growth = computeMoMGrowth(rows, primaryNum, dateCol);
+    if (growth.growthPct === null || !growth.previousMonth || !growth.currentMonth) {
       return {
-        answerText: `Dataset contains only 1 recorded time period (${sortedMonths[0]?.[0] || 'Unknown'}), so month-over-month comparison cannot be calculated.`,
+        answerText: 'Month-over-month change requires consecutive calendar months with a nonzero previous total.',
         queryType: 'COMPARE_PERIODS',
-        metricsHighlighted: [{ label: 'Recorded Periods', value: '1 period only' }],
-        nextQuestions: [`What is my total ${primaryNum}?`, `Which ${primaryCat} performs best?`],
+        nextQuestions: [`What is my total ${primaryNum}?`],
       };
     }
-
-    const p1 = sortedMonths[sortedMonths.length - 2];
-    const p2 = sortedMonths[sortedMonths.length - 1];
+    const p1 = [growth.previousMonth, growth.previousPeriod] as const;
+    const p2 = [growth.currentMonth, growth.currentPeriod] as const;
     const diff = p2[1] - p1[1];
-    const pctChange = p1[1] > 0 ? ((diff / p1[1]) * 100).toFixed(1) : '0.0';
+    const pctChange = growth.growthPct.toFixed(1);
 
     return {
       answerText: `**Comparative Analysis (${p1[0]} vs ${p2[0]}):**\n• **${p1[0]}**: ${formatValue(p1[1], primaryNum, dataset)}\n• **${p2[0]}**: ${formatValue(p2[1], primaryNum, dataset)}\n• **Variance**: **${diff >= 0 ? '+' : ''}${formatValue(diff, primaryNum, dataset)}** (**${diff >= 0 ? '+' : ''}${pctChange}%** month-over-month change).`,
@@ -536,8 +554,8 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     const yVals: number[] = [];
 
     rows.forEach((r) => {
-      const v1 = Number(r[m1]);
-      const v2 = Number(r[m2]);
+      const v1 = numericValue(r[m1]);
+      const v2 = numericValue(r[m2]);
       if (!isNaN(v1) && !isNaN(v2)) {
         xVals.push(v1);
         yVals.push(v2);
@@ -555,8 +573,8 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     // Build scatter chart sample data (up to 30 points)
     const scatterData = rows.slice(0, 30).map((r, i) => ({
       id: i + 1,
-      [m1]: Number(r[m1]) || 0,
-      [m2]: Number(r[m2]) || 0,
+      [m1]: numericValue(r[m1]) || 0,
+      [m2]: numericValue(r[m2]) || 0,
     }));
 
     return {
@@ -601,11 +619,11 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     const isAsc = parsed.sortDirection === 'asc';
 
     // Group rows and sum metric
-    const groupSums: Record<string, number> = {};
+    const groupSums: Record<string, number> = Object.create(null);
     let totalAll = 0;
     rows.forEach((r) => {
       const g = String(r[dim] ?? 'Unknown');
-      const val = Number(r[metric]) || 0;
+      const val = numericValue(r[metric]) || 0;
       groupSums[g] = (groupSums[g] || 0) + val;
       totalAll += val;
     });
@@ -683,12 +701,12 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     const metric = parsed.targetMetric;
     const dim = parsed.groupDimension;
 
-    const groupSums: Record<string, number> = {};
+    const groupSums: Record<string, number> = Object.create(null);
     let totalAll = 0;
 
     rows.forEach((r) => {
       const g = String(r[dim] ?? 'Unknown');
-      const val = Number(r[metric]) || 0;
+      const val = numericValue(r[metric]) || 0;
       groupSums[g] = (groupSums[g] || 0) + val;
       totalAll += val;
     });
@@ -747,13 +765,13 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
   }
 
   // 13. METRIC AGGREGATION (Sum, Average, Min, Max, Count, Distinct)
-  const metric = parsed.targetMetric || columns.find((c) => profiles[c]?.inferredType === 'numeric') || columns[0];
+  const metric = parsed.targetMetric || primaryNum;
   const agg = parsed.aggFunc;
   const numVals: number[] = [];
 
   rows.forEach((r) => {
-    const val = Number(r[metric]);
-    if (!isNaN(val)) numVals.push(val);
+    const val = numericValue(r[metric]);
+    if (Number.isFinite(val)) numVals.push(val);
   });
 
   let calculatedResult = 0;
@@ -769,11 +787,10 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     calculatedResult = numVals.length > 0 ? Math.min(...numVals) : 0;
     formulaDesc = `Minimum of ${metric}`;
   } else if (agg === 'count') {
-    calculatedResult = numVals.length;
+    calculatedResult = rows.length;
     formulaDesc = `Total Record Count`;
   } else if (agg === 'distinct') {
-    const unique = new Set(rows.map((r) => r[metric]));
-    calculatedResult = unique.size;
+    calculatedResult = computeUniqueCount(rows, metric);
     formulaDesc = `Distinct Count of ${metric}`;
   } else {
     // Default sum
@@ -781,17 +798,18 @@ export function executeNaturalLanguageQuery(query: string, dataset?: Dataset | n
     formulaDesc = `Total Sum of ${metric}`;
   }
 
+  const sampleSize = agg === 'count' || agg === 'distinct' ? rows.length : numVals.length;
   const formattedCalculated =
     agg === 'count' || agg === 'distinct'
       ? calculatedResult.toLocaleString()
       : formatValue(calculatedResult, metric, dataset);
 
   return {
-    answerText: `The calculated **${formulaDesc}** for dataset **${dataset.name}** is **${formattedCalculated}** across **${numVals.length.toLocaleString()} evaluated data points**.`,
+    answerText: `The calculated **${formulaDesc}** for dataset **${dataset.name}** is **${formattedCalculated}** across **${sampleSize.toLocaleString()} evaluated data points**.`,
     queryType: 'AGGREGATION',
     metricsHighlighted: [
       { label: formulaDesc, value: formattedCalculated },
-      { label: 'Sample Count', value: numVals.length.toLocaleString() },
+      { label: 'Sample Count', value: sampleSize.toLocaleString() },
       { label: 'Dataset Field', value: metric },
     ],
     pandasCode: `# Calculate ${agg.toUpperCase()}\nresult = df['${metric}'].${

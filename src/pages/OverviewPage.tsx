@@ -244,11 +244,15 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   ? !kpi.isPositiveGood
                   : true
               }
-              timeframe={kpi.previousValue !== undefined ? 'vs. previous period' : 'all-time cumulative'}
+              timeframe={kpi.previousValue !== undefined ? 'latest month vs. prior month' : 'selected records'}
               tooltip={kpi.description}
               sparklineData={kpi.sparklineData}
             />
           ))
+        ) : activeDataset ? (
+          <p className="col-span-full rounded-xl bg-white p-5 text-sm text-slate-600">
+            No rows match the current filters. Clear the filters to see your data.
+          </p>
         ) : (
           MOCK_KPIS.map((kpi) => (
             <KPICard
@@ -348,7 +352,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             )}
 
             {/* Tertiary & Quaternary Charts (e.g. Scatter or Additional Distribution) */}
-            {baseCharts.slice(2, 4).map((chartSpec) => {
+            {baseCharts.slice(2).map((chartSpec) => {
               const curType = chartTypeOverrides[chartSpec.id] || chartSpec.chartType;
               return (
                 <ChartCard
@@ -388,6 +392,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               );
             })}
           </>
+        ) : activeDataset ? (
+          <p className="col-span-full text-sm text-slate-500">No suitable chart dimensions were found.</p>
         ) : (
           <>
             {/* Mock Charts Fallback */}

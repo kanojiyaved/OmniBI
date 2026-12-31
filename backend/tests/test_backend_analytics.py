@@ -80,3 +80,31 @@ def test_marketing_and_hr_kpi_registry():
     # CTR = (2000 / 30000) * 100 = 6.67%
     assert metrics_by_id["mktg_ctr"]["calculated_value"] == 6.67
     assert metrics_by_id["mktg_ctr"]["availability_status"] == "available"
+
+
+def test_monthly_growth_and_order_lines():
+    rows = [
+        {"Order ID": "A", "Order Date": "2026-01-05", "Revenue": 100},
+        {"Order ID": "B", "Order Date": "2025-12-20", "Revenue": 200},
+        {"Order ID": "A", "Order Date": "2026-01-01", "Revenue": 200},
+        {"Order ID": "C", "Order Date": "2025-10-02", "Revenue": 700},
+    ]
+    metrics = {m["metric_id"]: m for m in calculate_kpi_registry(rows)["metrics"]}
+    assert metrics["sales_orders"]["calculated_value"] == 3
+    assert metrics["sales_aov"]["calculated_value"] == 400
+    assert metrics["sales_growth"]["calculated_value"] == 50
+    assert calculate_kpis(rows, "Revenue")[0]["change_percentage"] == 50
+
+
+def test_incomplete_months_and_missing_order_ids():
+    rows = [
+        {"OrderID": "A", "date": "2026-02-01", "sales": 0},
+        {"OrderID": "A", "date": "2026-03-01", "sales": 200},
+        {"OrderID": " ", "date": "invalid", "sales": 90},
+    ]
+    metrics = {m["metric_id"]: m for m in calculate_kpi_registry(rows)["metrics"]}
+    assert metrics["sales_orders"]["calculated_value"] == 1
+    assert metrics["sales_aov"]["calculated_value"] == 200
+    assert metrics["sales_growth"]["calculated_value"] is None
+    rows[0].update(date="2026-01-01", sales=100)
+    assert calculate_kpis(rows, "sales")[0]["change_percentage"] is None
